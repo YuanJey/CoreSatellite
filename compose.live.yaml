@@ -1,0 +1,22 @@
+services:
+  live:
+    image: coresatellite-live:local
+    platform: "${CORE_LIVE_PLATFORM:-linux/amd64}"
+    build:
+      context: .
+      dockerfile: Dockerfile.live
+    restart: unless-stopped
+    env_file:
+      - path: .env.live
+        required: true
+    ports:
+      - "${CORE_LIVE_BIND:-127.0.0.1}:${CORE_LIVE_PORT:-8081}:8081"
+    volumes:
+      - live-state:/var/lib/coresatellite
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8081/healthz"]
+      interval: 15s
+      timeout: 3s
+      retries: 3
+volumes:
+  live-state:

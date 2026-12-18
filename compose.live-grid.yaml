@@ -1,0 +1,15 @@
+services:
+  grid:
+    build:
+      context: .
+      dockerfile: Dockerfile.live-grid
+    image: coresatellite-live-grid:local
+    env_file: .env.live-grid
+    ports:
+      - "127.0.0.1:8083:8083"
+    volumes:
+      - grid-state:/var/lib/coresatellite-grid
+    restart: unless-stopped
+
+volumes:
+  grid-state:

@@ -1,0 +1,16 @@
+FROM --platform=$BUILDPLATFORM golang:1.26-alpine AS build
+WORKDIR /build
+COPY backend/go.mod backend/go.sum ./
+RUN go mod download
+COPY backend/ ./
+ARG TARGETOS
+ARG TARGETARCH
+RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -o /out/coresatellite-live-grid ./cmd/live-grid
+
+FROM alpine:3.23
+RUN apk add --no-cache ca-certificates tzdata && addgroup -S satellite && adduser -S -G satellite satellite && mkdir -p /var/lib/coresatellite-grid && chown satellite:satellite /var/lib/coresatellite-grid
+COPY --from=build /out/coresatellite-live-grid /usr/local/bin/coresatellite-live-grid
+ENV GRID_ADDR=:8083 GRID_STATE_DIR=/var/lib/coresatellite-grid TZ=Asia/Shanghai
+USER satellite
+EXPOSE 8083
+ENTRYPOINT ["/usr/local/bin/coresatellite-live-grid"]

@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CoreSatellite · OKX 交易控制台</title>
+<link rel="stylesheet" href="/assets/dashboard.css">
+<script defer src="/assets/vendor/lightweight-charts-v5.3.0.js"></script>
+<script defer src="/assets/dashboard.js"></script>
+</head>
+<body>
+<header class="topbar">
+  <div class="topbar-inner">
+    <div class="brand"><span class="brand-mark" aria-hidden="true">CS</span><div><strong>CoreSatellite</strong><span class="brand-exchange">OKX · USDT 永续</span></div></div>
+    <div class="header-state"><span class="connection" id="stream-status">推送连接中</span><span class="connection" id="connection-status">等待连接</span><span id="mode" class="mode">连接中</span></div>
+  </div>
+</header>
+<main>
+  <p class="notice empty" id="notice" role="status"></p>
+  <div class="workspace">
+    <section class="panel market" aria-labelledby="market-title">
+      <div class="market-header">
+        <div>
+          <div class="market-name"><h1 id="market-title">ETH-USDT-SWAP</h1><span class="timeframe">1D · UTC</span></div>
+          <div class="quote"><strong id="live-price">—</strong><span>USDT</span></div>
+          <small id="price-time">等待最新成交价</small>
+        </div>
+        <div class="market-actions"><span class="strategy-name" id="active-strategy">MA7 High / Low</span><button type="button" class="quiet" id="chart-reset" disabled>重置视图</button></div>
+      </div>
+      <div class="chart-legend" aria-label="K 线指标">
+        <span class="legend-item line-hi" id="chart-high">MA7 High —</span>
+        <span class="legend-item line-lo" id="chart-low">MA7 Low —</span>
+        <span class="legend-item line-smoothed" id="chart-smoothed" hidden></span>
+        <span class="legend-item line-avg" id="chart-average" hidden></span>
+        <span class="legend-item line-stop" id="chart-stop" hidden></span>
+      </div>
+      <div class="chart-wrap">
+        <div id="market-chart" role="img" aria-label="UTC 日线、策略均线、持仓均价和已确认止损价"></div>
+        <div class="chart-empty" id="chart-empty">正在读取 OKX 日线行情…</div>
+      </div>
+      <div class="chart-footer">
+        <p id="chart-info">—</p>
+        <a href="https://www.tradingview.com/" target="_blank" rel="noopener noreferrer" class="attribution">TradingView Lightweight Charts™ · © 2025 TradingView, Inc.</a>
+      </div>
+      <p class="telemetry-error" id="telemetry-error" role="status"></p>
+    </section>
+
+    <aside class="order-column" aria-label="账户、持仓与止损">
+      <section class="panel detail" aria-labelledby="account-title">
+        <h2 id="account-title">账户权益</h2>
+        <div class="account-value"><strong id="live-equity">—</strong><span>USDT</span></div>
+        <small id="equity-time">等待 OKX 权益</small>
+      </section>
+
+      <section class="panel detail" aria-labelledby="position-title">
+        <div class="panel-heading"><h2 id="position-title">当前持仓</h2><span class="status-tag" id="position-side">—</span></div>
+        <dl class="feature"><dt class="feature-label">持仓均价 <span>USDT</span></dt><dd class="feature-value line-avg" data-key="average">—</dd></dl>
+        <dl class="facts">
+          <dt>持仓 / 张</dt><dd data-key="contracts">—</dd>
+          <dt>未实现盈亏 / USDT</dt><dd id="position-pnl" data-key="unrealized">—</dd>
+          <dt>开仓订单 ID</dt><dd class="mono" data-key="entry">—</dd>
+        </dl>
+      </section>
+
+      <section class="panel detail stop-card" aria-labelledby="stop-title">
+        <div class="panel-heading"><h2 id="stop-title">止损单</h2><span class="status-tag" id="stop-state">—</span></div>
+        <dl class="feature"><dt class="feature-label">OKX 触发价 <span>USDT</span></dt><dd class="feature-value line-stop" data-key="confirmedStop">—</dd></dl>
+        <dl class="facts">
+          <dt>止损数量 / 张</dt><dd data-key="stopSize">—</dd>
+          <dt>策略止损价 / USDT</dt><dd data-key="stop">—</dd>
+          <dt>保护单 ID</dt><dd class="mono" data-key="protection">—</dd>
+        </dl>
+      </section>
+    </aside>
+  </div>
+
+  <div class="configuration">
+    <section class="panel detail" aria-labelledby="settings-title">
+      <h2 id="settings-title">交易参数</h2>
+      <form id="settings">
+        <label class="wide">合约<input name="symbol" required pattern="[A-Z0-9]{1,16}-USDT-SWAP" autocomplete="off"></label>
+        <label class="wide">策略
+          <select name="strategy" disabled>
+            <option value="ma7_high_low">MA7 High / Low</option>
+            <option value="ema7_high_low_smoothed_stop">EMA7 High / Low · 平滑线止损</option>
+          </select>
+          <small>暂停开仓并完成空仓对账后可切换。</small>
+        </label>
+        <label>交易方向<select name="direction"><option value="both">多空双向</option><option value="long">仅做多</option><option value="short">仅做空</option></select></label>
+        <label>基础风险 / %<input name="riskPercent" type="number" min="0.01" max="99.99" step="any" required></label>
+        <label>初始基准资金 / USDT<input name="baseCapital" type="number" min="0.01" step="any" required></label>
+        <label>OKX 全仓杠杆 / 倍<input name="leverage" type="number" min="1" step="1" required></label>
+        <label>连亏仓位乘数<input name="lossStreakMultiplier" type="number" min="1" step="any" required></label>
+        <label>连亏仓位上限<input name="lossStreakMaxMultiplier" type="number" min="1" step="any" placeholder="不设上限"></label>
+        <div class="actions"><button type="submit" id="save" disabled>保存参数</button><button type="button" class="primary" id="switch" disabled>启用开仓</button></div>
+        <div class="actions empty" id="test-actions"><button type="button" id="test-long" class="positive" disabled>开多测试</button><button type="button" id="test-short" class="line-stop" disabled>开空测试</button></div>
+        <p class="note empty" id="test-note" role="status"></p>
+        <div class="actions empty" id="test-confirmation"><button type="button" id="test-cancel">取消</button><button type="button" id="test-confirm" class="primary">确认测试</button></div>
+      </form>
+      <p id="feedback" class="feedback" role="status"></p>
+    </section>
+
+    <section class="panel detail" aria-labelledby="status-title">
+      <div class="panel-heading"><h2 id="status-title">策略状态</h2><span class="status-tag" data-key="enabled">—</span></div>
+      <dl class="facts">
+        <dt>突破信号</dt><dd data-key="signal">—</dd>
+        <dt>确认日线 / UTC</dt><dd data-key="day">—</dd>
+        <dt>ATR(7)</dt><dd data-key="atr">—</dd>
+        <dt>当前合约连亏 / 笔</dt><dd data-key="losses">—</dd>
+        <dt>定仓权益峰值 / USDT</dt><dd data-key="riskEquityPeak">—</dd>
+        <dt>下笔风险乘数</dt><dd data-key="riskMultiplier">—</dd>
+        <dt>下笔风险预算 / USDT</dt><dd data-key="nextRiskBudget">—</dd>
+        <dt>最近对账 / UTC</dt><dd data-key="checked">—</dd>
+      </dl>
+      <p class="note risk-note" id="entry-wait" hidden>自动开仓等待本次启动或启用后的首根 UTC 日线收盘。</p>
+      <p class="note risk-note">风险预算 = 历史平仓权益峰值 × 基础风险比例 × 实际乘数。暂停开仓后仍管理已有仓位。</p>
+    </section>
+  </div>
+  <section class="panel detail history" aria-labelledby="history-title">
+    <h2 id="history-title">平仓权益记录</h2>
+    <p id="equity-summary">暂无已确认平仓记录。</p>
+    <div class="scroll" id="equity-scroll" hidden>
+      <table><thead><tr><th>对账时间 / UTC</th><th>合约</th><th>方向</th><th>净盈亏 / USDT</th><th>权益 / USDT</th><th>历史峰值 / USDT</th><th>回撤</th></tr></thead><tbody id="equity-history"></tbody></table>
+    </div>
+  </section>
+</main>
+</body>
+</html>

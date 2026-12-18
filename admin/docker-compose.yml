@@ -1,0 +1,18 @@
+services:
+  quant-gateway:
+    build: .
+    container_name: quant-ops-gateway
+    restart: unless-stopped
+    ports:
+      - "80:80"
+    environment:
+      - ADMIN_PASSWORD=请修改为你的强密码
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    networks:
+      - gw_net
+
+networks:
+  gw_net:
+    name: gw_net
+    driver: bridge

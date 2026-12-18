@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CoreSatellite 高频网格</title>
+<script defer src="/assets/vendor/lightweight-charts-v5.3.0.js"></script>
+<script defer src="/dashboard.js"></script>
+<style>
+:root { color-scheme: dark; font: 15px/1.5 system-ui, sans-serif; background: #10191f; color: #e7eef1; --card:#18262d; --line:#31444e; --muted:#9fb5c0; --accent:#99dfc2; }
+* { box-sizing: border-box; }
+body { margin:0; }
+main { max-width: 1140px; margin: 0 auto; padding: clamp(18px, 4vw, 52px); }
+header { display:flex; align-items:flex-end; justify-content:space-between; gap:16px; flex-wrap:wrap; margin-bottom:24px; }
+h1 { font-size:clamp(30px, 4vw, 46px); line-height:1.15; margin:.2rem 0 0; letter-spacing:-.04em; }
+h2 { font-size:19px; margin:0; }
+.brand, dt, label, small { color:var(--muted); }
+.badges, .actions { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+.badge { border:1px solid var(--line); padding:5px 10px; border-radius:5px; font-size:.83rem; }
+.ok { color:var(--accent); }
+.error { color:#ffc799; }
+.notice { padding:12px 14px; margin:0 0 16px; background:#29251f; border:1px solid #624a34; border-radius:6px; }
+.metric-bar { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:1px; background:var(--line); border:1px solid var(--line); border-radius:8px; overflow:hidden; margin:0 0 18px; }
+.metric-bar div { background:var(--card); padding:15px; }
+dt { font-size:.88rem; }
+dd { margin:.35rem 0 0; overflow-wrap:anywhere; font-variant-numeric:tabular-nums; font-weight:650; }
+.metric-bar dd { font-size:clamp(17px, 2vw, 26px); }
+.chart-panel { margin-bottom:18px; min-width:0; }
+.chart-heading { display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; }
+.chart-panel .chart-heading h2 { margin:0; }
+.chart-legend { display:flex; flex-wrap:wrap; gap:4px 14px; margin:10px 0; color:var(--muted); font-size:.8rem; }
+.chart-legend span::before { content:""; display:inline-block; width:10px; height:2px; margin-right:5px; vertical-align:middle; background:var(--series); }
+.chart-info { margin:0 0 8px; min-height:1.5em; color:var(--muted); font-size:.8rem; font-variant-numeric:tabular-nums; }
+.chart-frame { position:relative; overflow:hidden; border:1px solid var(--line); border-radius:6px; min-width:0; }
+#chart { height:clamp(300px, 47vw, 480px); }
+.chart-empty { position:absolute; inset:0; display:grid; place-items:center; margin:0; color:var(--muted); pointer-events:none; }
+[hidden] { display:none !important; }
+.panels { display:grid; grid-template-columns:minmax(0,1.25fr) minmax(0,1fr); gap:16px; align-items:start; }
+.panel { background:var(--card); border:1px solid var(--line); border-radius:9px; padding:clamp(14px, 2.5vw, 24px); }
+.panel h2 { margin-bottom:16px; }
+fieldset { border:0; padding:0; margin:0; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:13px; }
+label { display:grid; gap:5px; font-size:.87rem; }
+.wide { grid-column:1 / -1; }
+input, select { background:#111d24; color:#e7eef1; border:1px solid var(--line); border-radius:5px; min-width:0; width:100%; padding:9px 10px; font:inherit; font-variant-numeric:tabular-nums; }
+input:focus-visible, select:focus-visible, button:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+input:disabled, select:disabled { opacity:.65; }
+button { background:#223641; color:inherit; border:1px solid var(--line); padding:8px 12px; border-radius:5px; cursor:pointer; font:inherit; font-weight:600; }
+button.primary { background:var(--accent); color:#10271f; border-color:var(--accent); }
+button:disabled { opacity:.42; cursor:default; }
+.form-footer { margin-top:16px; display:flex; flex-wrap:wrap; gap:8px 12px; align-items:center; }
+.recommendation { margin-top:20px; padding-top:16px; border-top:1px solid var(--line); }
+.recommendation .actions { align-items:end; margin:12px 0 6px; }
+.recommendation input { max-width:9rem; }
+.recommendation-result { margin:8px 0; }
+.symbol-candidates { list-style:none; margin:8px 0 0; padding:0; }
+.symbol-candidates li { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; padding:10px 0; border-bottom:1px solid var(--line); }
+.symbol-candidates small { display:block; }
+.position { margin:0; }
+.position div { display:flex; justify-content:space-between; align-items:baseline; gap:12px; padding:9px 0; border-bottom:1px solid var(--line); }
+.position div:last-child { border-bottom:0; }
+.position dd { margin:0; text-align:right; min-width:0; }
+@media (max-width:740px) { .panels { grid-template-columns:1fr; } .metric-bar { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+</style>
+<main>
+<header>
+  <div><span class="brand">CoreSatellite / OKX</span><h1>MA14 高频网格</h1></div>
+  <div class="badges"><span class="badge" id="market">等待状态</span><span class="badge" id="connection">连接中</span></div>
+</header>
+<p class="notice error" id="notice" role="status" hidden></p>
+<dl class="metric-bar" id="metrics"></dl>
+<section class="panel chart-panel" aria-labelledby="chart-title">
+  <div class="chart-heading"><h2 id="chart-title">OKX 永续 · 日线 UTC</h2><button id="chart-reset" type="button" disabled>重置视图</button></div>
+  <div class="chart-legend" id="chart-legend"></div>
+  <p class="chart-info" id="chart-info">—</p>
+  <div class="chart-frame">
+    <div id="chart" aria-label="日线 K 线和策略价位"></div>
+    <p class="chart-empty" id="chart-empty">正在读取 OKX 日线…</p>
+  </div>
+</section>
+<div class="panels">
+  <section class="panel" aria-labelledby="parameters">
+    <h2 id="parameters">策略参数</h2>
+    <form id="settings">
+      <fieldset id="fields" disabled>
+        <label class="wide">合约<input name="symbol" list="symbols" placeholder="输入币种或完整合约代码" required autocomplete="off"><datalist id="symbols"></datalist></label>
+        <label>初始名义仓位 / %<input name="base" type="number" min="0.01" max="100" step="any" required><small>按平仓权益计算；全仓杠杆自动设置</small></label>
+        <label>首仓追价上限 / 通道倍数<input name="entryChaseMultiple" type="number" min="0" step="any" required><small>0 为关闭，止盈重开也检查</small></label>
+        <label>EMA14 逆向处理<select name="emaMode"><option value="pause_add">暂停加仓</option><option value="break_even">继续加仓 · 保本退出</option></select></label>
+        <label>均价止盈 / %<input name="target" type="number" min="0.01" max="99.99" step="any" required></label>
+        <label>最低网格间距 / %<input name="step" type="number" min="0.01" max="99.99" step="any" required></label>
+        <label>日线 ATR14 倍数<input name="atrMultiplier" type="number" min="0" step="any" required><small>0 为固定百分比；按首仓成交价换算</small></label>
+        <label>每层加仓倍率<input name="multiplier" type="number" min="1" step="any" required></label>
+        <label>加仓冷却 / 秒<input name="cooldownSeconds" type="number" min="0" step="1" required></label>
+        <label>预计单边手续费 / bps<input name="feeBps" type="number" min="0" max="9999" step="any" required></label>
+      </fieldset>
+      <div class="form-footer"><button class="primary" id="save" disabled>保存参数</button><small id="lock">等待 WebSocket 状态</small></div>
+    </form>
+    <section class="recommendation" aria-labelledby="recommendation-title">
+      <h3 id="recommendation-title">参数推荐</h3>
+      <small>按已保存的初始仓位比例和当前报价测算</small>
+      <div class="actions">
+        <button type="button" id="recommend" disabled>生成推荐</button>
+      </div>
+      <small id="recommendation-message" role="status" hidden></small>
+      <dl class="position recommendation-result" id="recommendation-result" hidden></dl>
+    </section>
+    <section class="recommendation" aria-labelledby="symbol-scan-title">
+      <h3 id="symbol-scan-title">推荐币种</h3>
+      <small>按当前网格参数和初始仓位比例筛选符合入场条件的 OKX 活跃合约。</small>
+      <div class="actions"><button type="button" id="scan-symbols" disabled>筛选币种</button></div>
+      <small id="symbol-scan-message" role="status"></small>
+      <ul class="symbol-candidates" id="symbol-candidates"></ul>
+    </section>
+  </section>
+  <section class="panel" aria-labelledby="position">
+    <h2 id="position">持仓与保护单</h2>
+    <div class="actions">
+      <button id="enable" disabled>启用开仓和加仓</button>
+      <button id="pause" disabled>暂停开仓和加仓</button>
+    </div>
+    <dl class="position" id="positions"></dl>
+  </section>
+</div>
+</main>
+</html>
