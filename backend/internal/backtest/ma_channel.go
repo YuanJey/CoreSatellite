@@ -25,8 +25,9 @@ func maChannelPeriod(trendMode string) int {
 }
 
 type channelClose struct {
-	high, low, atr      float64
-	longStop, shortStop float64
+	high, low, atr        float64
+	longStop, shortStop   float64
+	blockLong, blockShort bool
 }
 
 func runMAChannel(ctx context.Context, candles []domain.Candle, result MonthlyResult, period int) (MonthlyResult, error) {
@@ -92,6 +93,9 @@ func runChannelBacktest(ctx context.Context, candles []domain.Candle, result Mon
 				stop = machannel.Trail(trade.Direction, stop, levels.longStop, levels.shortStop)
 			} else {
 				entryDirection, _ = machannel.Signal(candle.Close, levels.high, levels.low)
+				if (entryDirection == "long" && levels.blockLong) || (entryDirection == "short" && levels.blockShort) {
+					entryDirection = ""
+				}
 				entryStop, entryATR = levels.longStop, levels.atr
 				if entryDirection == "short" {
 					entryStop = levels.shortStop

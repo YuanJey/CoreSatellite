@@ -278,6 +278,9 @@ func (application *server) runMonthlyBacktest(writer http.ResponseWriter, reques
 			if result.TrendMode == backtest.EMA7SmoothedStopTrendMode {
 				return "daily EMA7 breakout with SMA(14) of EMA(5, OHLC4) stop using dataset OHLC"
 			}
+			if result.TrendMode == backtest.EMA7SmoothedSlopeTrendMode {
+				return "daily EMA7 breakout with slope-confirmed SMA(14) of EMA(5, OHLC4) stop using dataset OHLC"
+			}
 			if result.TrendMode == backtest.EMA7HighLowTrendMode {
 				return "daily EMA7 breakout and opposite-band stop using dataset OHLC"
 			}

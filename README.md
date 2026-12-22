@@ -47,6 +47,8 @@ ATR × (base_atr_multiplier + time_weight × sqrt(remaining_ratio))
 
 「日线 EMA7 High / Low · 平滑线止损」使用相同开仓和定仓规则。多空共用 OHLC4 的 EMA(5) 经 SMA(14) 平滑后的止损线，第 18 根日线收盘后可用。多单止损只上调，空单只下调。
 
+「日线 EMA7 High / Low · 平滑斜率同向」（`ema7_high_low_smoothed_slope`）在平滑线止损基础上引入零超参数斜率确认：仅当收盘突破 EMA7 High 且平滑止损线一阶斜率大于 0 时做多、跌破 EMA7 Low 且平滑止损线一阶斜率小于 0 时做空，第 19 根日线收盘后可开仓，定仓与持仓单向移动止损规则保持一致。
+
 ### 4 小时 EMA64 High / Low
 
 在回测页选择「4 小时 EMA64 High / Low · 对侧止损」。UTC 4 小时收盘高于 EMA64 High 时做多、低于 EMA64 Low 时做空，下一根开盘成交。多单以 EMA64 Low 止损并只上调，空单以 EMA64 High 止损并只下调。定仓距离取入场到止损的距离与最近一根已确认日线 ATR(7) 中的较大值。
@@ -171,3 +173,9 @@ docker compose --env-file .env.live -f compose.live.yaml up -d --no-build --pull
 - 连亏按合约统计，以 OKX 仓位历史的已实现盈亏为准，单笔净盈亏大于或等于零时归零。缺少已实现盈亏的记录划定统计起点。连亏仓位乘数大于 `1` 时，程序等待平仓盈亏对账完成后再处理新开仓。
 - 持久卷保存参数和交易状态。容器重启后继续按原订单 ID 对账。若订单提交结果不明，先查 OKX 成交和委托记录，保留状态卷供核对。健康检查只说明控制台进程在线，交易状态以控制台最近对账和错误提示为准。
 - 正式账户启用之前，用模拟盘确认开仓、附带止损、止损改单、重启恢复和部分成交保护。实盘入场和止损均用市价。
+
+## 变更日志
+
+- **2026-12-21**：回测看板新增优化策略「日线 EMA7 High / Low · 平滑斜率同向」（`ema7_high_low_smoothed_slope`）。
+  - **变更内容**：`SmoothedStopWindow` 增量维护平滑止损线一阶差分斜率（`Slope()`）；回测通道状态机增加方向准入门控；前端看板趋势指标下拉列表、退出标签及规则说明接入该策略并补充多空对称单元测试。
+  - **影响范围**：`backend/internal/machannel/ema.go`、`backend/internal/backtest/ma_channel.go`、`backend/internal/backtest/ema_channel.go`、`backend/internal/backtest/ema_channel_test.go`、`backend/internal/backtest/monthly.go`、`backend/cmd/server/main.go`、`frontend/src/types.ts`、`frontend/src/App.tsx`；仅扩展历史回测看板可选策略，不影响既有回测模式与 OKX 实盘引擎行为。

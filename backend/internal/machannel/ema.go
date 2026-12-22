@@ -3,9 +3,10 @@ package machannel
 import "coresatellite/backend/internal/domain"
 
 const (
-	SmoothedEMA7Mode = "ema7_high_low_smoothed_stop"
-	stopEMALength    = 5
-	stopSMALength    = 14
+	SmoothedEMA7Mode      = "ema7_high_low_smoothed_stop"
+	SmoothedSlopeEMA7Mode = "ema7_high_low_smoothed_slope"
+	stopEMALength         = 5
+	stopSMALength         = 14
 )
 
 type EMAWindow struct {
@@ -36,9 +37,12 @@ func (window *EMAWindow) Add(candle domain.Candle) (high, low float64, ready boo
 }
 
 type SmoothedStopWindow struct {
-	count     int
-	ema, sum  float64
-	recentEMA [stopSMALength]float64
+	count           int
+	ema, sum        float64
+	prevLine, slope float64
+	hasPrev         bool
+	hasSlope        bool
+	recentEMA       [stopSMALength]float64
 }
 
 func (window *SmoothedStopWindow) Add(candle domain.Candle) (float64, bool) {
@@ -56,5 +60,20 @@ func (window *SmoothedStopWindow) Add(candle domain.Candle) (float64, bool) {
 	slot := (window.count - stopEMALength) % stopSMALength
 	window.sum += window.ema - window.recentEMA[slot]
 	window.recentEMA[slot] = window.ema
-	return window.sum / stopSMALength, window.count >= stopEMALength+stopSMALength-1
+	line := window.sum / stopSMALength
+	ready := window.count >= stopEMALength+stopSMALength-1
+	if ready {
+		if window.hasPrev {
+			window.slope = line - window.prevLine
+			window.hasSlope = true
+		}
+		window.prevLine = line
+		window.hasPrev = true
+	}
+	return line, ready
+}
+
+// Slope 返回当前已就绪平滑止损线的一阶差分斜率及其可用状态（第 19 根日线起可用）。
+func (window *SmoothedStopWindow) Slope() (float64, bool) {
+	return window.slope, window.hasSlope
 }

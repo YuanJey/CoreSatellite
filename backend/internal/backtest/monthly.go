@@ -194,7 +194,7 @@ func RunMonthly(ctx context.Context, candles []domain.Candle, request MonthlyReq
 	}
 	maSupertrend := request.TrendMode == "ma7_supertrend"
 	if !maSupertrend && !maChannel && !reversal && request.TrendMode != "supertrend" && request.TrendMode != "rolling_breakout" && request.TrendMode != "supertrend_resonance" {
-		return MonthlyResult{}, errors.New("trendMode must be supertrend, rolling_breakout, supertrend_resonance, supertrend_reversal, supertrend_reversal_first_only, ma7_high_low, ma8_high_low, ema7_high_low_opposite, ema7_high_low_smoothed_stop, ema7_smoothed_intraday_tick, ema7_smoothed_close_tick, ema64_4h_high_low, or ma7_supertrend")
+		return MonthlyResult{}, errors.New("trendMode must be supertrend, rolling_breakout, supertrend_resonance, supertrend_reversal, supertrend_reversal_first_only, ma7_high_low, ma8_high_low, ema7_high_low_opposite, ema7_high_low_smoothed_stop, ema7_high_low_smoothed_slope, ema7_smoothed_intraday_tick, ema7_smoothed_close_tick, ema64_4h_high_low, or ma7_supertrend")
 	}
 	if reversal || maChannel || request.TrendMode == "supertrend_resonance" {
 		request.STPeriod = resonancePeriod
@@ -263,7 +263,7 @@ func RunMonthly(ctx context.Context, candles []domain.Candle, request MonthlyReq
 		result.LossStreakMultiplier = lossStreakMultiplier
 		result.LossStreakMaxMultiplier = request.LossStreakMaxMultiplier
 		switch result.TrendMode {
-		case EMA7HighLowTrendMode, EMA7SmoothedStopTrendMode:
+		case EMA7HighLowTrendMode, EMA7SmoothedStopTrendMode, EMA7SmoothedSlopeTrendMode:
 			return runEMA7Channel(ctx, candles, result)
 		case EMA7SmoothedCloseTickMode, EMA7SmoothedIntradayTickMode:
 			return runEMA7TickReplay(ctx, candles, result, loadTicks)

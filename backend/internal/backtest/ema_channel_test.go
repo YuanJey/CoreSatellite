@@ -168,3 +168,54 @@ func TestEMA7TickReplayUsesPreviousDayAndStopsInTradeOrder(t *testing.T) {
 		})
 	}
 }
+
+func TestEMA7SmoothedSlopeFiltersAdverseSlopeAndEntersOnAlignedSlope(t *testing.T) {
+	const day = int64(86_400_000)
+	for _, side := range []string{"long", "short"} {
+		t.Run(side, func(t *testing.T) {
+			candles := make([]domain.Candle, 21)
+			for index := range candles {
+				candles[index] = domain.Candle{
+					OpenTime: int64(index+1) * day, CloseTime: int64(index+2)*day - 1,
+					Open: 100, High: 102, Low: 98, Close: 100,
+				}
+			}
+			// 第 18 根日线收盘仍处于通道内，但压低 OHLC4=97 使首个就绪平滑止损值低于 100
+			candles[17].Open, candles[17].High, candles[17].Low, candles[17].Close = 95, 99, 95, 99
+			// 第 19 根日线收盘突破 EMA7 High，但当根 OHLC4=97 使平滑止损线斜率仍为负，应被斜率过滤拦截
+			candles[18].Open, candles[18].High, candles[18].Low, candles[18].Close = 92, 103, 91, 102
+			// 第 20 根日线继续上攻（OHLC4=107），平滑止损线斜率转正且收盘突破 EMA7 High，触发第 21 根开盘建仓
+			candles[19].Open, candles[19].High, candles[19].Low, candles[19].Close = 103, 112, 102, 111
+			candles[20].Open, candles[20].High, candles[20].Low, candles[20].Close = 111, 113, 108, 112
+
+			if side == "short" {
+				for index := range candles {
+					bar := &candles[index]
+					bar.Open, bar.Close = 200-bar.Open, 200-bar.Close
+					bar.High, bar.Low = 200-bar.Low, 200-bar.High
+				}
+			}
+
+			req := MonthlyRequest{
+				Symbol: "ETHUSDT", Interval: "1d", ReportStart: day, ReportEnd: candles[20].CloseTime,
+				STPeriod: 7, STMultiplier: 2, ATRPeriod: 7, BaseATRMultiplier: 0.5,
+				TimeoutMS: 900_000, MaxRemainingRatio: 0.8, TargetR: 3, TrendMode: EMA7SmoothedSlopeTrendMode,
+			}
+			slopeFiltered, err := RunMonthly(context.Background(), candles, req, nil)
+			if err != nil || len(slopeFiltered.Trades) != 1 || slopeFiltered.Metrics.CandidateCount != 1 {
+				t.Fatalf("expected exactly one aligned-slope trade, got %+v, err %v", slopeFiltered.Trades, err)
+			}
+			trade := slopeFiltered.Trades[0]
+			if trade.Direction != side || trade.EntryTime != candles[20].OpenTime || trade.ExitReason != "end_of_data" {
+				t.Fatalf("unexpected slope-filtered trade: %+v", trade)
+			}
+
+			// 对照验证：未启用斜率过滤的原版平滑止损模式会在第 20 根开盘提前入场
+			req.TrendMode = EMA7SmoothedStopTrendMode
+			unfiltered, err := RunMonthly(context.Background(), candles, req, nil)
+			if err != nil || len(unfiltered.Trades) != 1 || unfiltered.Trades[0].EntryTime != candles[19].OpenTime {
+				t.Fatalf("expected unfiltered mode to enter one day earlier on counter-slope breakout, got %+v, err %v", unfiltered.Trades, err)
+			}
+		})
+	}
+}

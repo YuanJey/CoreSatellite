@@ -29,6 +29,7 @@ const trendLabel = (mode: TrendMode) => ({
   ma8_high_low: 'MA8 High / Low',
   ema7_high_low_opposite: '日线 EMA7 High / Low · 对侧止损',
   ema7_high_low_smoothed_stop: '日线 EMA7 High / Low · 平滑线止损',
+  ema7_high_low_smoothed_slope: '日线 EMA7 High / Low · 平滑斜率同向',
   ema7_smoothed_intraday_tick: 'EMA7 平滑线止损 · 盘中突破逐笔',
   ema7_smoothed_close_tick: 'EMA7 平滑线止损 · 收盘确认逐笔',
   ema64_4h_high_low: '4 小时 EMA64 High / Low · 对侧止损',
@@ -39,17 +40,17 @@ const trendLabel = (mode: TrendMode) => ({
   supertrend: 'Supertrend',
 }[mode]);
 const trendOptions: TrendMode[] = [
-  'ma14_tick_grid', 'ma7_supertrend', 'ma7_high_low', 'ma8_high_low', 'ema7_high_low_opposite', 'ema7_high_low_smoothed_stop',
+  'ma14_tick_grid', 'ma7_supertrend', 'ma7_high_low', 'ma8_high_low', 'ema7_high_low_opposite', 'ema7_high_low_smoothed_stop', 'ema7_high_low_smoothed_slope',
   'ema7_smoothed_intraday_tick', 'ema7_smoothed_close_tick', 'ema64_4h_high_low',
   'supertrend_resonance', 'supertrend_reversal', 'supertrend_reversal_first_only', 'rolling_breakout', 'supertrend',
 ];
 const maChannelPeriod = (mode: TrendMode) => mode === 'ma8_high_low' ? 8 : mode === 'ma7_high_low' ? 7 : undefined;
 const isEMA7TickReplay = (mode: TrendMode) => mode === 'ema7_smoothed_intraday_tick' || mode === 'ema7_smoothed_close_tick';
-const isEMA7Mode = (mode: TrendMode) => mode === 'ema7_high_low_opposite' || mode === 'ema7_high_low_smoothed_stop' || isEMA7TickReplay(mode);
+const isEMA7Mode = (mode: TrendMode) => mode === 'ema7_high_low_opposite' || mode === 'ema7_high_low_smoothed_stop' || mode === 'ema7_high_low_smoothed_slope' || isEMA7TickReplay(mode);
 const isChannelMode = (mode: TrendMode) => maChannelPeriod(mode) !== undefined || isEMA7Mode(mode) || mode === 'ema64_4h_high_low';
 const channelStopLabel = (mode: TrendMode) => {
   if (mode === 'ema7_high_low_opposite') return 'EMA7 对侧';
-  if (mode === 'ema7_high_low_smoothed_stop' || isEMA7TickReplay(mode)) return 'EMA5 / SMA14 平滑线';
+  if (mode === 'ema7_high_low_smoothed_stop' || mode === 'ema7_high_low_smoothed_slope' || isEMA7TickReplay(mode)) return 'EMA5 / SMA14 平滑线';
   if (mode === 'ema64_4h_high_low') return 'EMA64 对侧';
   return `MA${maChannelPeriod(mode)}`;
 };
@@ -138,7 +139,8 @@ function App() {
   const isEMA7 = isEMA7Mode(trendMode);
   const isEMA64 = trendMode === 'ema64_4h_high_low';
   const usesEMAChannel = isEMA7 || isEMA64;
-  const usesSmoothedStop = trendMode === 'ema7_high_low_smoothed_stop';
+  const usesSmoothedSlope = trendMode === 'ema7_high_low_smoothed_slope';
+  const usesSmoothedStop = trendMode === 'ema7_high_low_smoothed_stop' || usesSmoothedSlope;
   const ema7ReplayDescription = trendMode === 'ema7_smoothed_intraday_tick'
     ? '盘中首次穿越上一根已确认日线的 EMA7 High / Low 后市价开仓。'
     : '日线收盘确认突破后，在下一 UTC 日第一笔成交市价开仓。';
@@ -457,7 +459,7 @@ function App() {
 
         <section className="monthly-panel panel">
           <div className="monthly-head">
-            <div className="section-title"><span>{usesTickRange ? 'TICK' : activeRange.badge}</span><div><b>{dataset?.symbol ? `${dataset.symbol} 永续 · ` : ''}{trendLabel(trendMode)} 趋势回测</b><small>{monthlyResult ? `${dateTime(monthlyResult.reportStart)} → ${dateTime(monthlyResult.reportEnd)}` : isEMA7Replay ? ema7ReplayDescription : isTickGrid ? '三线日线定方向 · 逐笔回放网格' : isMASupertrend ? 'ST(10,3) 定方向 · MA7 Low 挂多 / High 挂空 · 动态止盈止损' : usesEMAChannel ? `${emaSignalInterval}收盘确认 · ${usesSmoothedStop ? 'EMA(5, OHLC4) 经 SMA(14) 平滑止损' : '对侧 EMA 移动止损'} · 日线 ATR(7) 定仓下限` : isMAChannel ? `收盘越线 · 下一根开盘建仓 · 同侧 MA${channelPeriod} 移动止损 · 定仓距离最小 ATR(7)` : isReversal ? reversalSummary : trendMode === 'supertrend_resonance' ? '首仓 50% · 浮亏触线或浮盈四线延续时补齐 50% · ST 3.272 反转止损' : '收盘确认突破 · 下一根开盘建仓 · 反向突破收盘退出'}</small></div></div>
+            <div className="section-title"><span>{usesTickRange ? 'TICK' : activeRange.badge}</span><div><b>{dataset?.symbol ? `${dataset.symbol} 永续 · ` : ''}{trendLabel(trendMode)} 趋势回测</b><small>{monthlyResult ? `${dateTime(monthlyResult.reportStart)} → ${dateTime(monthlyResult.reportEnd)}` : isEMA7Replay ? ema7ReplayDescription : isTickGrid ? '三线日线定方向 · 逐笔回放网格' : isMASupertrend ? 'ST(10,3) 定方向 · MA7 Low 挂多 / High 挂空 · 动态止盈止损' : usesEMAChannel ? `${emaSignalInterval}收盘确认 · ${usesSmoothedSlope ? '平滑线斜率同向确认 · EMA(5, OHLC4) 经 SMA(14) 平滑止损' : usesSmoothedStop ? 'EMA(5, OHLC4) 经 SMA(14) 平滑止损' : '对侧 EMA 移动止损'} · 日线 ATR(7) 定仓下限` : isMAChannel ? `收盘越线 · 下一根开盘建仓 · 同侧 MA${channelPeriod} 移动止损 · 定仓距离最小 ATR(7)` : isReversal ? reversalSummary : trendMode === 'supertrend_resonance' ? '首仓 50% · 浮亏触线或浮盈四线延续时补齐 50% · ST 3.272 反转止损' : '收盘确认突破 · 下一根开盘建仓 · 反向突破收盘退出'}</small></div></div>
             <div className="monthly-controls">
               {usesTickRange ? <>
                 <label>开始日期 / UTC<input type="date" value={gridStartDate} min={firstCandle && utcDate(firstCandle.openTime)} max={gridEndDate} onChange={(event) => { setGridStart(event.target.value); setMonthlyResult(null); }} /></label>
@@ -543,7 +545,7 @@ function App() {
                 <time>{dateTime(isEMA7TickReplay(monthlyResult.trendMode) ? trade.entryTime : trade.candleOpenTime)}</time><span className={trade.direction}>{trade.direction.toUpperCase()}</span><b title={trade.gridStep ? `本组网格间距 ${number(100 * trade.gridStep)}%` : undefined}>{number(trade.entryPrice)}{trade.gridFills ? trade.gridFills.slice(1).map((fill) => ` + ${number(fill.price)}`) : trade.reversalAddOns ? trade.reversalAddOns.map((fill) => ` + ${number(fill.price)} (ST ${fill.multiplier})`).join('') : trade.fillCount > 1 ? ` + ${number(trade.addOnPrice)} (${addOnReasonLabel(trade.addOnReason)})` : ''}</b><b>{number(trade.exitPrice)}</b><span>{exitReasonLabel(trade.exitReason, monthlyResult.trendMode)}</span><strong title={resultUsesCapital ? `${trade.gridFills ? '首仓预计止损金额' : '本笔风险预算'} ${number(trade.riskBudget)}` : undefined} className={trade.pnlR >= 0 ? 'positive' : 'negative'}>{signed(trade.pnlR)}{resultUsesCapital ? ` · ${signedMoney(trade.pnl)}` : ''}</strong>
               </div>)}
             </div>
-          </> : <div className="monthly-empty">{isEMA7Replay ? (tickDatasetError || `${ema7ReplayDescription} 平滑止损在日线收盘确认后单向更新，当日止损后暂停开仓，市价成交单边模拟滑点 1 bps。`) : isTickGrid ? (tickDatasetError || (gridEMAMode === 'break_even' ? '逆向触及确认日线 EMA14 后继续按网格评估加仓，整组止盈改为含双边手续费和模拟滑点的保本价。' : '逆向触及确认日线 EMA14 时暂停加仓，整组按持仓均价止盈。')) : isMASupertrend ? '每根 K 线使用上一根确认的指标价挂单。持仓每根收盘更新 Supertrend 止损和对侧 MA7 止盈，下一根生效。Supertrend 翻向后下一根开盘退出，同根双触发时止损优先。' : usesEMAChannel ? (channelDatasetError || (usesSmoothedStop ? '日线收盘突破 EMA7 High 做多，跌破 EMA7 Low 做空。两边共用 OHLC4 的 EMA(5) 经 SMA(14) 平滑后的止损线。下一根开盘成交，止损只向保护方向移动。' : `${emaSignalInterval}收盘突破 High 做多，止损跟随 Low。跌破 Low 做空，止损跟随 High。下一根开盘成交，止损只向保护方向移动。`)) : isMAChannel ? `收盘高于 MA${channelPeriod} High 做多，低于 MA${channelPeriod} Low 做空。下一根开盘成交，盘中先检查原止损，收盘后多单只上调、空单只下调。` : isReversal ? 'ST 1.272 翻转开仓或平仓，ST 1.618、2.618 按顺序确认加仓。信号用收盘确认，成交用下一根开盘。' : trendMode === 'supertrend_resonance' ? '四线同向后下一根开盘使用一半风险建仓。剩余一半有两种互斥触发：浮亏触及上一根 ST(7,2.618)，或上一根收盘浮盈且四条趋势线继续同向上移/下移后在下一根开盘加仓；整笔最多 1% 风险。两层分别按成交价到已确认 ST(7,3.272) 的距离定仓。' : 'Supertrend 2 使用前 N 根 K 线极值。突破在收盘确认，新趋势从下一根开盘开始；反转 K 线仍按旧趋势持仓到收盘。'}</div>}
+          </> : <div className="monthly-empty">{isEMA7Replay ? (tickDatasetError || `${ema7ReplayDescription} 平滑止损在日线收盘确认后单向更新，当日止损后暂停开仓，市价成交单边模拟滑点 1 bps。`) : isTickGrid ? (tickDatasetError || (gridEMAMode === 'break_even' ? '逆向触及确认日线 EMA14 后继续按网格评估加仓，整组止盈改为含双边手续费和模拟滑点的保本价。' : '逆向触及确认日线 EMA14 时暂停加仓，整组按持仓均价止盈。')) : isMASupertrend ? '每根 K 线使用上一根确认的指标价挂单。持仓每根收盘更新 Supertrend 止损和对侧 MA7 止盈，下一根生效。Supertrend 翻向后下一根开盘退出，同根双触发时止损优先。' : usesEMAChannel ? (channelDatasetError || (usesSmoothedSlope ? '日线收盘突破 EMA7 High 且平滑止损线上行时做多，跌破 EMA7 Low 且平滑止损线下行时做空，过滤逆斜率粘连期假突破。多空共用 OHLC4 的 EMA(5) 经 SMA(14) 平滑后的止损线，第 19 根日线收盘后可开仓，下一根开盘成交，止损只向保护方向移动。' : usesSmoothedStop ? '日线收盘突破 EMA7 High 做多，跌破 EMA7 Low 做空。两边共用 OHLC4 的 EMA(5) 经 SMA(14) 平滑后的止损线。下一根开盘成交，止损只向保护方向移动。' : `${emaSignalInterval}收盘突破 High 做多，止损跟随 Low。跌破 Low 做空，止损跟随 High。下一根开盘成交，止损只向保护方向移动。`)) : isMAChannel ? `收盘高于 MA${channelPeriod} High 做多，低于 MA${channelPeriod} Low 做空。下一根开盘成交，盘中先检查原止损，收盘后多单只上调、空单只下调。` : isReversal ? 'ST 1.272 翻转开仓或平仓，ST 1.618、2.618 按顺序确认加仓。信号用收盘确认，成交用下一根开盘。' : trendMode === 'supertrend_resonance' ? '四线同向后下一根开盘使用一半风险建仓。剩余一半有两种互斥触发：浮亏触及上一根 ST(7,2.618)，或上一根收盘浮盈且四条趋势线继续同向上移/下移后在下一根开盘加仓；整笔最多 1% 风险。两层分别按成交价到已确认 ST(7,3.272) 的距离定仓。' : 'Supertrend 2 使用前 N 根 K 线极值。突破在收盘确认，新趋势从下一根开盘开始；反转 K 线仍按旧趋势持仓到收盘。'}</div>}
         </section>
 
         <section className="monthly-panel panel capital-panel">
