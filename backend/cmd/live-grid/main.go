@@ -2,8 +2,6 @@ package main
 
 import (
 	"context"
-	"crypto/sha256"
-	"crypto/subtle"
 	"embed"
 	"encoding/json"
 	"errors"
@@ -126,7 +124,11 @@ func run() error {
 	go func() { defer close(done); engine.Run(ctx) }()
 	go func() { defer close(feedDone); engine.Stream(ctx, market, telemetry) }()
 	go func() { defer close(chartDone); telemetry.Run(ctx) }()
-	server := &http.Server{Addr: env("GRID_ADDR", "127.0.0.1:8083"), Handler: routes(ctx, engine, telemetry, market, env("GRID_ADMIN_USER", "admin"), password),
+	auth, err := live.NewWebAuth(dir, env("GRID_ADMIN_USER", "admin"), password, "CoreSatellite 高频网格", "OKX · MA14 高频网格控制台")
+	if err != nil {
+		return err
+	}
+	server := &http.Server{Addr: env("GRID_ADDR", "127.0.0.1:8083"), Handler: routesWithAuth(ctx, engine, telemetry, market, auth),
 		ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second, WriteTimeout: 45 * time.Second, IdleTimeout: 60 * time.Second}
 	shutdown := make(chan struct{})
 	go func() {
@@ -153,6 +155,14 @@ func run() error {
 var dashboard embed.FS
 
 func routes(ctx context.Context, engine *live.GridEngine, telemetry *live.Telemetry, market *live.OKX, user, password string) http.Handler {
+	auth, err := live.NewWebAuth("", user, password, "CoreSatellite 高频网格", "OKX · MA14 高频网格控制台")
+	if err != nil {
+		panic(err)
+	}
+	return routesWithAuth(ctx, engine, telemetry, market, auth)
+}
+
+func routesWithAuth(ctx context.Context, engine *live.GridEngine, telemetry *live.Telemetry, market *live.OKX, auth *live.WebAuth) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
 		http.ServeFileFS(w, r, dashboard, "dashboard.html")
@@ -199,20 +209,7 @@ func routes(ctx context.Context, engine *live.GridEngine, telemetry *live.Teleme
 		}
 		w.WriteHeader(http.StatusNoContent)
 	})
-	userHash, passwordHash := sha256.Sum256([]byte(user)), sha256.Sum256([]byte(password))
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Cache-Control", "no-store")
-		w.Header().Set("X-Content-Type-Options", "nosniff")
-		w.Header().Set("X-Frame-Options", "DENY")
-		u, p, ok := r.BasicAuth()
-		uh, ph := sha256.Sum256([]byte(u)), sha256.Sum256([]byte(p))
-		if !ok || subtle.ConstantTimeCompare(uh[:], userHash[:])&subtle.ConstantTimeCompare(ph[:], passwordHash[:]) != 1 {
-			w.Header().Set("WWW-Authenticate", `Basic realm="CoreSatellite Grid"`)
-			http.Error(w, "unauthorized", http.StatusUnauthorized)
-			return
-		}
-		mux.ServeHTTP(w, r)
-	})
+	return auth.Wrap(mux)
 }
 
 func sameOrigin(r *http.Request) bool {

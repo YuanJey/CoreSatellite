@@ -2,8 +2,6 @@ package main
 
 import (
 	"context"
-	"crypto/sha256"
-	"crypto/subtle"
 	"embed"
 	"encoding/json"
 	"errors"
@@ -81,8 +79,12 @@ func run() error {
 		defer close(done)
 		engine.Run(ctx)
 	}()
+	auth, err := live.NewWebAuth(dir, user, password, "CoreSatellite", "OKX · USDT 永续交易控制台")
+	if err != nil {
+		return err
+	}
 	server := &http.Server{
-		Addr: env("CORE_LIVE_ADDR", ":8081"), Handler: routes(engine, telemetry, stream, user, password),
+		Addr: env("CORE_LIVE_ADDR", ":8081"), Handler: routesWithAuth(engine, telemetry, stream, auth),
 		ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second, WriteTimeout: 35 * time.Second, IdleTimeout: 60 * time.Second,
 	}
 	go func() {
@@ -104,6 +106,14 @@ func run() error {
 }
 
 func routes(engine *live.Engine, telemetry *live.Telemetry, stream *dashboardStream, user, password string) http.Handler {
+	auth, err := live.NewWebAuth("", user, password, "CoreSatellite", "OKX · USDT 永续交易控制台")
+	if err != nil {
+		panic(err)
+	}
+	return routesWithAuth(engine, telemetry, stream, auth)
+}
+
+func routesWithAuth(engine *live.Engine, telemetry *live.Telemetry, stream *dashboardStream, auth *live.WebAuth) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) })
 	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
@@ -161,22 +171,7 @@ func routes(engine *live.Engine, telemetry *live.Telemetry, stream *dashboardStr
 		writeJSON(w, http.StatusOK, engine.Status())
 	})
 
-	userHash, passwordHash := sha256.Sum256([]byte(user)), sha256.Sum256([]byte(password))
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Cache-Control", "no-store")
-		w.Header().Set("X-Content-Type-Options", "nosniff")
-		w.Header().Set("X-Frame-Options", "DENY")
-		if r.URL.Path != "/healthz" {
-			u, p, ok := r.BasicAuth()
-			uh, ph := sha256.Sum256([]byte(u)), sha256.Sum256([]byte(p))
-			if !ok || subtle.ConstantTimeCompare(uh[:], userHash[:])&subtle.ConstantTimeCompare(ph[:], passwordHash[:]) != 1 {
-				w.Header().Set("WWW-Authenticate", `Basic realm="CoreSatellite Trade", charset="UTF-8"`)
-				http.Error(w, "Unauthorized", http.StatusUnauthorized)
-				return
-			}
-		}
-		mux.ServeHTTP(w, r)
-	})
+	return auth.Wrap(mux)
 }
 
 func sameOrigin(r *http.Request) bool {

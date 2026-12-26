@@ -3,8 +3,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>CoreSatellite 高频网格</title>
-<script defer src="/assets/vendor/lightweight-charts-v5.3.0.js"></script>
-<script defer src="/dashboard.js"></script>
+<script defer src="assets/vendor/lightweight-charts-v5.3.0.js"></script>
+<script defer src="dashboard.js"></script>
 <style>
 :root { color-scheme: dark; font: 15px/1.5 system-ui, sans-serif; background: #10191f; color: #e7eef1; --card:#18262d; --line:#31444e; --muted:#9fb5c0; --accent:#99dfc2; }
 * { box-sizing: border-box; }
@@ -63,7 +63,7 @@ button:disabled { opacity:.42; cursor:default; }
 <main>
 <header>
   <div><span class="brand">CoreSatellite / OKX</span><h1>MA14 高频网格</h1></div>
-  <div class="badges"><span class="badge" id="market">等待状态</span><span class="badge" id="connection">连接中</span></div>
+  <div class="badges"><span class="badge" id="market">等待状态</span><span class="badge" id="connection">连接中</span><button type="button" class="badge" id="logout-btn">退出</button></div>
 </header>
 <p class="notice error" id="notice" role="status" hidden></p>
 <dl class="metric-bar" id="metrics"></dl>

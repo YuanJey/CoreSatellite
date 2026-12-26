@@ -27,8 +27,10 @@ small, p, dt { color: var(--muted); }
 a { color: var(--muted); }
 
 .topbar { background: #101721; border-bottom: 1px solid var(--line); }
-.topbar-inner { max-width: 1520px; margin: auto; padding: 0 24px; min-height: 68px; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.topbar-inner { max-width: 1520px; margin: auto; padding: 8px 24px; min-height: 68px; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .brand, .header-state, .market-name, .market-actions, .panel-heading { display: flex; align-items: center; gap: 10px; }
+.header-state { flex-wrap: wrap; }
+button.logout-btn { padding: 3px 8px; font-size: 11px; }
 .brand strong, .brand-exchange { display: block; }
 .brand strong { font-size: 15px; }
 .brand-exchange { font-size: 11px; color: var(--muted); }

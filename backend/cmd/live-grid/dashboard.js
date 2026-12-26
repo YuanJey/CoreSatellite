@@ -137,11 +137,22 @@ function acceptStatus(data) {
   renderChart();
 }
 
+const basePath = () => location.pathname.endsWith('/') ? location.pathname : location.pathname + '/';
+async function checkAuthOrReload() {
+  try {
+    const res = await fetch(basePath() + 'api/session', { cache: 'no-store' });
+    if (res.status === 401) location.reload();
+  } catch {}
+}
+
 function connect() {
-  const scheme = location.protocol === 'https:' ? 'wss:' : 'ws:';
-  const ws = new WebSocket(scheme + '//' + location.host + '/ws');
+  const wsUrl = new URL(basePath() + 'ws', window.location.origin);
+  wsUrl.protocol = wsUrl.protocol === 'https:' ? 'wss:' : 'ws:';
+  const ws = new WebSocket(wsUrl);
+  let opened = false;
   socket = ws;
   ws.onopen = () => {
+    opened = true;
     connected = true;
     lastEvent = Date.now();
     reconnectDelay = 1000;
@@ -192,6 +203,7 @@ function connect() {
   ws.onclose = () => {
     connected = false;
     commanding = false;
+    if (!opened) checkAuthOrReload();
     if (recommending) recommendationMessage = '推送已断开，重连后可重新测算';
     if (scanning || symbolScan) scanMessage = '推送已断开，重连后可重新筛选';
     scanning = false;
@@ -246,7 +258,8 @@ form.onsubmit = async event => {
   errorMessage = '';
   render();
   try {
-    const response = await fetch('/api/settings', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(cfg) });
+    const response = await fetch(basePath() + 'api/settings', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(cfg) });
+    if (response.status === 401) { location.reload(); return; }
     if (!response.ok) throw new Error((await response.text()).trim());
     dirty = false;
     saving = false;
@@ -379,6 +392,10 @@ byId('chart-reset').onclick = () => chart?.timeScale().fitContent();
 
 byId('enable').onclick = () => setEnabled(true);
 byId('pause').onclick = () => setEnabled(false);
+byId('logout-btn')?.addEventListener('click', async () => {
+  try { await fetch(basePath() + 'api/logout', { method: 'POST' }); } catch {}
+  location.reload();
+});
 setInterval(() => { if (connected && Date.now() - lastEvent > 40000) socket.close(); }, 5000);
 render();
 renderChart();

@@ -4,15 +4,15 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>CoreSatellite · OKX 交易控制台</title>
-<link rel="stylesheet" href="/assets/dashboard.css">
-<script defer src="/assets/vendor/lightweight-charts-v5.3.0.js"></script>
-<script defer src="/assets/dashboard.js"></script>
+<link rel="stylesheet" href="assets/dashboard.css">
+<script defer src="assets/vendor/lightweight-charts-v5.3.0.js"></script>
+<script defer src="assets/dashboard.js"></script>
 </head>
 <body>
 <header class="topbar">
   <div class="topbar-inner">
     <div class="brand"><span class="brand-mark" aria-hidden="true">CS</span><div><strong>CoreSatellite</strong><span class="brand-exchange">OKX · USDT 永续</span></div></div>
-    <div class="header-state"><span class="connection" id="stream-status">推送连接中</span><span class="connection" id="connection-status">等待连接</span><span id="mode" class="mode">连接中</span></div>
+    <div class="header-state"><span class="connection" id="stream-status">推送连接中</span><span class="connection" id="connection-status">等待连接</span><span id="mode" class="mode">连接中</span><button type="button" class="quiet logout-btn" id="logout-btn">退出</button></div>
   </div>
 </header>
 <main>

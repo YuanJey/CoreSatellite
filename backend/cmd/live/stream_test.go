@@ -40,8 +40,28 @@ func TestDashboardWebSocketAuthAndStateUpdates(t *testing.T) {
 		if response.StatusCode != want {
 			t.Fatalf("got HTTP %d want %d", response.StatusCode, want)
 		}
+		if got := response.Header.Get("WWW-Authenticate"); got != "" {
+			t.Fatalf("expected no WWW-Authenticate popup header, got %q", got)
+		}
 	}
 	checkDenied(nil, http.StatusUnauthorized)
+
+	// 验证通过网页表单登录接口获取 Cookie 后可直接建立 WebSocket 连接
+	loginRes, err := http.Post(server.URL+"/api/login", "application/json", strings.NewReader(`{"username":"operator","password":"demo-password"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	loginRes.Body.Close()
+	if loginRes.StatusCode != http.StatusOK || len(loginRes.Cookies()) == 0 {
+		t.Fatalf("expected login cookie, status=%d cookies=%d", loginRes.StatusCode, len(loginRes.Cookies()))
+	}
+	cookieHeader := http.Header{"Cookie": {loginRes.Cookies()[0].String()}, "Origin": {server.URL}}
+	cookieConn, _, err := websocket.DefaultDialer.Dial(target, cookieHeader)
+	if err != nil {
+		t.Fatalf("expected cookie-authenticated websocket to connect: %v", err)
+	}
+	cookieConn.Close()
+
 	headers := http.Header{"Authorization": {"Basic " + base64.StdEncoding.EncodeToString([]byte("operator:demo-password"))}, "Origin": {"https://untrusted.example"}}
 	checkDenied(headers, http.StatusForbidden)
 	headers.Set("Origin", server.URL)

@@ -110,10 +110,18 @@ function toggleButtons() {
   if (pendingTest) get('test-confirm').textContent = pendingTest.direction === 'long' ? '确认开多' : '确认开空';
   get('test-long').disabled = get('test-short').disabled = busy || !!reason;
 }
+const basePath = () => location.pathname.endsWith('/') ? location.pathname : location.pathname + '/';
+async function checkAuthOrReload() {
+  try {
+    const res = await fetch(basePath() + 'api/session', { cache: 'no-store' });
+    if (res.status === 401) location.reload();
+  } catch {}
+}
 async function write(settings) {
   busy = true; toggleButtons();
   try {
-    const res = await fetch('/api/settings', {method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(settings)});
+    const res = await fetch(basePath() + 'api/settings', {method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(settings)});
+    if (res.status === 401) { location.reload(); return; }
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || '保存失败');
     show(data, true);
@@ -146,7 +154,8 @@ async function testEntry() {
   busy = true; toggleButtons();
   get('feedback').textContent = '正在向 OKX 模拟盘提交测试单…';
   try {
-    const response = await fetch('/api/test-entry', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({direction})});
+    const response = await fetch(basePath() + 'api/test-entry', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({direction})});
+    if (response.status === 401) { location.reload(); return; }
     const state = await response.json();
     if (!response.ok) throw new Error(state.error || '测试开仓失败');
     show(state);
@@ -309,12 +318,14 @@ function streamState(connected, label) {
 }
 
 function connectStream() {
-  const url = new URL('/ws', window.location.href);
+  const url = new URL(basePath() + 'ws', window.location.origin);
   url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
   const candidate = new WebSocket(url);
+  let opened = false;
   socket = candidate;
   lastMessageAt = Date.now();
   streamState(false, '推送连接中');
+  candidate.addEventListener('open', () => { opened = true; });
   candidate.addEventListener('message', event => {
     if (socket !== candidate) return;
     let message;
@@ -333,11 +344,17 @@ function connectStream() {
     if (socket !== candidate) return;
     socket = null;
     streamState(false, '推送重连中');
+    if (!opened) checkAuthOrReload();
     const wait = retryDelay + Math.random() * retryDelay * .25;
     retryDelay = Math.min(retryDelay * 2, 30000);
     rejoinTimer = setTimeout(connectStream, wait);
   });
 }
+
+get('logout-btn')?.addEventListener('click', async () => {
+  try { await fetch(basePath() + 'api/logout', { method: 'POST' }); } catch {}
+  location.reload();
+});
 
 window.addEventListener('online', () => {
   if (socket) return;

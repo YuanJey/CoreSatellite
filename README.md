@@ -153,7 +153,7 @@ docker run -d --name coresatellite --restart unless-stopped \
   --env-file .env.live \
   -p 127.0.0.1:8081:8081 \
   -v coresatellite-live-state:/var/lib/coresatellite \
-  yuanjay/coresatellite:v1.0.11
+  yuanjay/coresatellite:v1.0.12
 ```
 
 若镜像先在 Mac 上构建，可打包后传到 Ubuntu：
