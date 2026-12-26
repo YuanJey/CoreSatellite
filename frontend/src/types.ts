@@ -28,7 +28,7 @@ export interface DatasetInfo {
 }
 
 export type IndicatorKind = 'sma' | 'ema' | 'rsi' | 'supertrend' | 'rolling_breakout';
-export type TrendMode = 'ma14_tick_grid' | 'supertrend' | 'rolling_breakout' | 'supertrend_resonance' | 'supertrend_reversal' | 'supertrend_reversal_first_only' | 'ma7_high_low' | 'ma8_high_low' | 'ma7_supertrend' | 'ema7_high_low_opposite' | 'ema7_high_low_smoothed_stop' | 'ema7_high_low_smoothed_slope' | 'ema7_smoothed_intraday_tick' | 'ema7_smoothed_close_tick' | 'ema64_4h_high_low';
+export type TrendMode = 'ma14_tick_grid' | 'supertrend' | 'supertrend_dynamic_stop' | 'rolling_breakout' | 'supertrend_resonance' | 'supertrend_reversal' | 'supertrend_reversal_first_only' | 'ma7_high_low' | 'ma7_high_low_opposite_fib' | 'ma8_high_low' | 'ma7_supertrend' | 'ema7_high_low_opposite' | 'ema7_high_low_smoothed_stop' | 'ema7_smoothed_multi_all_in' | 'ema7_high_low_smoothed_slope' | 'ema7_smoothed_intraday_tick' | 'ema7_smoothed_close_tick' | 'ema64_4h_high_low';
 export type EntryMode = 'trailing' | 'supertrend_limit' | 'trend_following';
 export type PriceSource = 'close' | 'high' | 'low' | 'ohlc4';
 
@@ -77,6 +77,7 @@ export interface BacktestResult {
 }
 
 export interface MonthlyTrade {
+  symbol?: string;
   gridStep?: number;
   gridFills?: Array<{ tickId: number; time: number; price: number; quantity: number }>;
   candleOpenTime: number;
@@ -144,7 +145,7 @@ export interface MonthlyBacktestResult {
   targetR: number;
   feeBps: number;
   slippageBps?: number;
-  exitMode: 'target_stop' | 'candle_close' | 'trend_reversal' | 'ma_channel_stop' | 'ma_st_bracket' | 'tick_grid';
+  exitMode: 'target_stop' | 'candle_close' | 'trend_reversal' | 'ma_channel_stop' | 'supertrend_dynamic_stop' | 'ma_st_bracket' | 'tick_grid';
   entryMode: EntryMode | 'ma_limit' | 'tick_grid';
   trendMode: TrendMode;
   requireEntryBeyondST: boolean;

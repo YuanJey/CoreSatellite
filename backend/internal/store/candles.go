@@ -3,6 +3,7 @@ package store
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"sort"
@@ -74,4 +75,44 @@ func (store *CandleStore) Load(filename string) (domain.CandleDataset, error) {
 		return domain.CandleDataset{}, err
 	}
 	return dataset, nil
+}
+
+// LoadMultiAsset15m 按币种名称匹配并加载完整覆盖 [minStart, maxEnd] 区间的 15m K 线数据集。
+func (store *CandleStore) LoadMultiAsset15m(symbols []string, minStart, maxEnd int64) (map[string]domain.CandleDataset, error) {
+	entries, err := os.ReadDir(store.directory)
+	if err != nil {
+		return nil, err
+	}
+	result := make(map[string]domain.CandleDataset, len(symbols))
+	for _, sym := range symbols {
+		upper := strings.ToUpper(sym)
+		var best *domain.CandleDataset
+		for _, entry := range entries {
+			name := entry.Name()
+			if entry.IsDir() || filepath.Ext(name) != ".json" {
+				continue
+			}
+			upperName := strings.ToUpper(name)
+			if !strings.HasPrefix(upperName, upper+"-") || !strings.Contains(upperName, "15M") {
+				continue
+			}
+			ds, loadErr := store.Load(name)
+			if loadErr != nil || strings.ToUpper(ds.Symbol) != upper || ds.Interval != "15m" || len(ds.Candles) == 0 {
+				continue
+			}
+			if ds.Candles[0].OpenTime <= minStart && ds.Candles[len(ds.Candles)-1].CloseTime >= maxEnd {
+				candidate := ds
+				// 优先选择 Binance 同源且区间最贴合的数据集
+				if best == nil || (strings.Contains(strings.ToLower(candidate.Exchange), "binance") && !strings.Contains(strings.ToLower(best.Exchange), "binance")) ||
+					len(candidate.Candles) < len(best.Candles) {
+					best = &candidate
+				}
+			}
+		}
+		if best == nil {
+			return nil, fmt.Errorf("未找到覆盖 2023-01-01 至 2026-11-29 完整区间的 %s 15m 数据集", upper)
+		}
+		result[upper] = *best
+	}
+	return result, nil
 }

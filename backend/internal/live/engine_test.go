@@ -468,3 +468,92 @@ func TestManualEntryRejectedInLiveMode(t *testing.T) {
 		t.Fatal("test entry reached real trading mode")
 	}
 }
+
+func TestLiveEMA7SmoothedSlopeBlocksCounterSlopeAndTrailsStop(t *testing.T) {
+	ctx := context.Background()
+	for _, test := range []struct {
+		side, position, exitSide, initialStop, movedStop string
+	}{
+		{"long", "2", "sell", "99.9", "100.4"},
+		{"short", "-2", "buy", "100.1", "99.6"},
+	} {
+		t.Run(test.side, func(t *testing.T) {
+			e, b, now := newPaper(t)
+			if test.side == "short" {
+				b.shortReference, b.longReference = 76, 76
+			}
+			day0 := now.Truncate(24 * time.Hour).UnixMilli()
+			mirror := func(c models.Candle) models.Candle {
+				if test.side == "short" {
+					c.Open, c.Close = 200-c.Open, 200-c.Close
+					c.High, c.Low = 200-c.Low, 200-c.High
+				}
+				return c
+			}
+
+			// 暂停自动开仓并完成一次空仓对账后切换至平滑斜率同向策略
+			cfg := e.Status().Settings
+			cfg.Enabled = false
+			if err := e.Settings(cfg); err != nil {
+				t.Fatal(err)
+			}
+			if err := e.step(ctx, now); err != nil {
+				t.Fatal(err)
+			}
+			cfg.Strategy = StrategyEMA7SmoothedSlope
+			if err := e.Settings(cfg); err != nil {
+				t.Fatalf("switch to smoothed slope failed: %v", err)
+			}
+			reopened, err := Open(e.path, "demo", b)
+			if err != nil || reopened.Status().Settings.Strategy != StrategyEMA7SmoothedSlope {
+				t.Fatalf("smoothed slope strategy did not persist: %v", err)
+			}
+			cfg.Enabled = true
+			if err := e.Settings(cfg); err != nil {
+				t.Fatal(err)
+			}
+
+			// 构造 18 根确认日线：尚无上一根平滑值计算斜率，必须拦截并提示至少需要 19 根确认日线
+			b.rows = nil
+			for i := 18; i > 1; i-- {
+				b.rows = append(b.rows, mirror(models.Candle{
+					Ts: day0 - int64(i)*dayMS, Open: 100, High: 102, Low: 98, Close: 100, Confirm: 1,
+				}))
+			}
+			b.rows = append(b.rows, mirror(models.Candle{
+				Ts: day0 - dayMS, Open: 95, High: 99, Low: 95, Close: 99, Confirm: 1,
+			}))
+			if err := e.step(ctx, now); err == nil || b.entries != 0 {
+				t.Fatalf("expected 19-candle warmup error on 18 candles, got entries=%d err=%v", b.entries, err)
+			}
+
+			// 第 19 根确认日线：收盘突破 EMA7 通道，但平滑止损线斜率与突破方向相反，实盘必须过滤信号不开仓
+			b.rows = append(b.rows, mirror(models.Candle{
+				Ts: day0, Open: 92, High: 103, Low: 91, Close: 102, Confirm: 1,
+			}))
+			if err := e.step(ctx, now.Add(24*time.Hour)); err != nil || b.entries != 0 || e.Status().Signal != "" {
+				t.Fatalf("counter-slope breakout must be blocked: entries=%d signal=%q err=%v", b.entries, e.Status().Signal, err)
+			}
+
+			// 第 20 根确认日线：继续突破且平滑止损线斜率转为同向，实盘执行市价开仓并附带平滑止损
+			b.rows = append(b.rows, mirror(models.Candle{
+				Ts: day0 + dayMS, Open: 103, High: 112, Low: 102, Close: 111, Confirm: 1,
+			}))
+			if err := e.step(ctx, now.Add(48*time.Hour)); err != nil || b.entries != 1 || b.entryStop != test.initialStop || e.Status().Signal != test.side {
+				t.Fatalf("aligned-slope breakout failed: entries=%d stop=%q signal=%q err=%v", b.entries, b.entryStop, e.Status().Signal, err)
+			}
+
+			// 第 21 根确认日线：持仓对账后沿平滑止损线单向移动止损改单
+			intent := e.status.Intent
+			b.pos = []models.Position{{PosSide: "net", Pos: test.position}}
+			b.order = &orderDetails{State: "filled", FilledSize: "2"}
+			b.algos = []algoOrder{{ID: "1", ClientID: intent.AttachedID, Size: "2", Stop: b.entryStop, Side: test.exitSide}}
+			b.rows = append(b.rows, mirror(models.Candle{
+				Ts: day0 + 2*dayMS, Open: 111, High: 125, Low: 110, Close: 120, Confirm: 1,
+			}))
+			if err := e.step(ctx, now.Add(72*time.Hour)); err != nil || b.amended != test.movedStop {
+				t.Fatalf("smoothed slope strategy did not trail stop: amended=%q err=%v", b.amended, err)
+			}
+		})
+	}
+}

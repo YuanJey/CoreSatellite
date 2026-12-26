@@ -2,7 +2,13 @@ const get = id => document.getElementById(id);
 const form = get('settings');
 const button = get('switch');
 const strategySelect = form.elements.strategy;
-const smoothedStrategy = 'ema7_high_low_smoothed_stop';
+const strategyLabels = {
+  ma7_high_low: 'MA7 High / Low',
+  ema7_high_low_smoothed_stop: 'EMA7 High / Low · 平滑线止损',
+  ema7_high_low_smoothed_slope: 'EMA7 High / Low · 平滑斜率同向',
+};
+const usesSmoothedEMA7 = strategy =>
+  strategy === 'ema7_high_low_smoothed_stop' || strategy === 'ema7_high_low_smoothed_slope';
 const fields = ['symbol', 'strategy', 'direction', 'riskPercent', 'baseCapital', 'leverage', 'lossStreakMultiplier', 'lossStreakMaxMultiplier'];
 let latest, pendingTest, busy = false, streamReady = false;
 const priceFormat = new Intl.NumberFormat('en-US', { maximumFractionDigits: 8 });
@@ -264,10 +270,11 @@ function renderMarket() {
   const confirmed = [...bars].reverse().find(bar => bar.confirmed);
   const average = latest?.position?.averagePrice;
   const stop = latest?.protection ? latest.protectionPrice : null;
-  const smoothed = latest?.settings.strategy === smoothedStrategy;
+  const strategy = latest?.settings.strategy;
+  const smoothed = usesSmoothedEMA7(strategy);
   const channelName = smoothed ? 'EMA7' : 'MA7';
   get('market-title').textContent = symbol;
-  get('active-strategy').textContent = smoothed ? 'EMA7 High / Low · 平滑线止损' : 'MA7 High / Low';
+  get('active-strategy').textContent = strategyLabels[strategy] || strategyLabels.ma7_high_low;
   get('live-price').textContent = price(market?.price);
   get('price-time').textContent = market?.priceTime ? utc(market.priceTime) + ' UTC' : '等待最新成交价';
   get('live-equity').textContent = quote?.equity == null ? '—' : money(quote.equity);

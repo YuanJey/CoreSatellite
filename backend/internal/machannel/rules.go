@@ -60,3 +60,33 @@ func ATRStep(current float64, candle domain.Candle, previousClose float64, perio
 	}
 	return (current*float64(period-1) + tr) / float64(period)
 }
+
+// FibonacciLadderStop 按 0->1 标准斐波那契坐标（0=初始对侧 MA7 止损，1=开仓价）计算纯阶梯移动止损价与阶数。
+// 未触达 1.618 时保持初始止损（stage=0）；触达 1.618 移至 1.0 开仓价（stage=1）；触达 n+0.618 (n>=2) 移至 (n-1)+0.618。
+func FibonacciLadderStop(entry, initialStop, extreme float64, side string) (float64, int) {
+	delta := entry - initialStop
+	reach := extreme - initialStop
+	if side == "short" {
+		delta = initialStop - entry
+		reach = initialStop - extreme
+	}
+	if delta <= 0 || reach <= 0 {
+		return initialStop, 0
+	}
+	level := reach / delta
+	if level+1e-12 < 1.618 {
+		return initialStop, 0
+	}
+	stage := int(math.Floor(level - 0.618 + 1e-12))
+	if stage < 1 {
+		return initialStop, 0
+	}
+	lockLevel := 1.0
+	if stage >= 2 {
+		lockLevel = float64(stage-1) + 0.618
+	}
+	if side == "short" {
+		return initialStop - lockLevel*delta, stage
+	}
+	return initialStop + lockLevel*delta, stage
+}

@@ -26,9 +26,11 @@ const trendLabel = (mode: TrendMode) => ({
   rolling_breakout: 'Supertrend 2',
   ma14_tick_grid: 'MA14 共振 · 高频网格',
   ma7_high_low: 'MA7 High / Low',
+  ma7_high_low_opposite_fib: '日线 MA7 High / Low · 斐波那契止盈',
   ma8_high_low: 'MA8 High / Low',
   ema7_high_low_opposite: '日线 EMA7 High / Low · 对侧止损',
   ema7_high_low_smoothed_stop: '日线 EMA7 High / Low · 平滑线止损',
+  ema7_smoothed_multi_all_in: '日线 EMA7 High / Low · 平滑线止损 (多币种全仓)',
   ema7_high_low_smoothed_slope: '日线 EMA7 High / Low · 平滑斜率同向',
   ema7_smoothed_intraday_tick: 'EMA7 平滑线止损 · 盘中突破逐笔',
   ema7_smoothed_close_tick: 'EMA7 平滑线止损 · 收盘确认逐笔',
@@ -37,20 +39,26 @@ const trendLabel = (mode: TrendMode) => ({
   supertrend_resonance: 'Supertrend 共振',
   supertrend_reversal: 'Supertrend 逐级反转',
   supertrend_reversal_first_only: 'Supertrend 快线反转 · 只开首仓',
+  supertrend_dynamic_stop: 'Supertrend · 动态移动止损',
   supertrend: 'Supertrend',
 }[mode]);
 const trendOptions: TrendMode[] = [
-  'ma14_tick_grid', 'ma7_supertrend', 'ma7_high_low', 'ma8_high_low', 'ema7_high_low_opposite', 'ema7_high_low_smoothed_stop', 'ema7_high_low_smoothed_slope',
+  'ma14_tick_grid', 'ma7_supertrend', 'ma7_high_low', 'ma7_high_low_opposite_fib', 'ma8_high_low', 'ema7_high_low_opposite', 'ema7_high_low_smoothed_stop', 'ema7_smoothed_multi_all_in', 'ema7_high_low_smoothed_slope',
   'ema7_smoothed_intraday_tick', 'ema7_smoothed_close_tick', 'ema64_4h_high_low',
-  'supertrend_resonance', 'supertrend_reversal', 'supertrend_reversal_first_only', 'rolling_breakout', 'supertrend',
+  'supertrend_resonance', 'supertrend_reversal', 'supertrend_reversal_first_only', 'rolling_breakout', 'supertrend_dynamic_stop', 'supertrend',
 ];
+const MULTI_ASSET_COMMON_START = Date.UTC(2023, 0, 1, 0, 0, 0, 0);
+const MULTI_ASSET_COMMON_END = Date.UTC(2026, 10, 30, 0, 0, 0, 0) - 1;
 const maChannelPeriod = (mode: TrendMode) => mode === 'ma8_high_low' ? 8 : mode === 'ma7_high_low' ? 7 : undefined;
+const isMA7FibMode = (mode: TrendMode) => mode === 'ma7_high_low_opposite_fib';
+const isMultiAssetEMA7 = (mode: TrendMode) => mode === 'ema7_smoothed_multi_all_in';
 const isEMA7TickReplay = (mode: TrendMode) => mode === 'ema7_smoothed_intraday_tick' || mode === 'ema7_smoothed_close_tick';
 const isEMA7Mode = (mode: TrendMode) => mode === 'ema7_high_low_opposite' || mode === 'ema7_high_low_smoothed_stop' || mode === 'ema7_high_low_smoothed_slope' || isEMA7TickReplay(mode);
-const isChannelMode = (mode: TrendMode) => maChannelPeriod(mode) !== undefined || isEMA7Mode(mode) || mode === 'ema64_4h_high_low';
+const isChannelMode = (mode: TrendMode) => maChannelPeriod(mode) !== undefined || isMA7FibMode(mode) || isMultiAssetEMA7(mode) || isEMA7Mode(mode) || mode === 'ema64_4h_high_low';
 const channelStopLabel = (mode: TrendMode) => {
+  if (isMA7FibMode(mode)) return 'MA7 对侧';
   if (mode === 'ema7_high_low_opposite') return 'EMA7 对侧';
-  if (mode === 'ema7_high_low_smoothed_stop' || mode === 'ema7_high_low_smoothed_slope' || isEMA7TickReplay(mode)) return 'EMA5 / SMA14 平滑线';
+  if (mode === 'ema7_high_low_smoothed_stop' || mode === 'ema7_high_low_smoothed_slope' || isMultiAssetEMA7(mode) || isEMA7TickReplay(mode)) return 'EMA5 / SMA14 平滑线';
   if (mode === 'ema64_4h_high_low') return 'EMA64 对侧';
   return `MA${maChannelPeriod(mode)}`;
 };
@@ -66,6 +74,12 @@ const exitReasonLabel = (reason: string, mode: TrendMode) => ({
   tick_grid_reverse: '日线共振换向',
   ma_channel_stop: `${channelStopLabel(mode)} 触线止损`,
   ma_channel_stop_gap: `${channelStopLabel(mode)} 跳空止损`,
+  ma_fib_trail_stop: '斐波那契阶梯 触线止盈',
+  ma_fib_trail_stop_gap: '斐波那契阶梯 跳空止盈',
+  st_dynamic_stop: 'Supertrend 触线止损',
+  st_dynamic_stop_gap: 'Supertrend 跳空止损',
+  btc_sync_stop: 'BTC 平仓同向联动',
+  equity_depleted: '全仓资金耗尽',
   fast_supertrend_reversal: '快线反转 · 下一根开盘',
   resonance_break_profit: '共振破坏且浮盈',
   resonance_risk_reversal: 'ST 3.272 反转',
@@ -114,6 +128,7 @@ function App() {
   const [stMultiplier, setSTMultiplier] = useState(2);
   const [trendMode, setTrendMode] = useState<TrendMode>('supertrend_resonance');
   const isMASupertrend = trendMode === 'ma7_supertrend';
+  const isSTDynamicStop = trendMode === 'supertrend_dynamic_stop';
   const isTickGrid = trendMode === 'ma14_tick_grid';
   const isEMA7Replay = isEMA7TickReplay(trendMode);
   const usesTickRange = isTickGrid || isEMA7Replay;
@@ -136,6 +151,8 @@ function App() {
   const tickDatasetError = usesTickRange && dataset && (dataset.interval !== '1d' || dataset.exchange.toLowerCase().includes('okx'))
     ? '请选择与 Binance 永续逐笔成交对应的 UTC 日线数据集。'
     : '';
+  const isMA7Fib = isMA7FibMode(trendMode);
+  const isMultiEMA7 = isMultiAssetEMA7(trendMode);
   const isEMA7 = isEMA7Mode(trendMode);
   const isEMA64 = trendMode === 'ema64_4h_high_low';
   const usesEMAChannel = isEMA7 || isEMA64;
@@ -147,7 +164,7 @@ function App() {
   const emaSignalInterval = isEMA7 ? '日线' : '4 小时';
   const channelPeriod = maChannelPeriod(trendMode);
   const isMAChannel = isChannelMode(trendMode);
-  const channelDatasetError = isEMA7 && dataset?.interval !== '1d'
+  const channelDatasetError = (isEMA7 || isMA7Fib) && dataset?.interval !== '1d'
     ? '请在页面顶部选择 1d 日线数据集。'
     : isEMA64 && dataset?.interval !== '15m' && dataset?.interval !== '4h'
       ? '请在页面顶部选择 15m 或 4h 数据集。15m 数据能在每根 4 小时 K 线内检查止损。'
@@ -164,9 +181,10 @@ function App() {
   const [requireEntryBeyondST, setRequireEntryBeyondST] = useState(true);
   const [capitalMode, setCapitalMode] = useState<MonthlyCapitalMode>('decay');
   const [capitalDecayInput, setCapitalDecayInput] = useState('0.5');
-  const activeCapitalMode = capitalMode === 'decay' && !isMAChannel ? 'peak' : capitalMode;
+  const supportsCapitalDecay = isMAChannel || isSTDynamicStop;
+  const activeCapitalMode = capitalMode === 'decay' && !supportsCapitalDecay ? 'peak' : capitalMode;
   const usesMonthlyCapital = isTickGrid || activeCapitalMode !== 'r';
-  const usesLossStreakSizing = isMAChannel && activeCapitalMode === 'peak';
+  const usesLossStreakSizing = supportsCapitalDecay && activeCapitalMode === 'peak';
   const capitalDecay = activeCapitalMode === 'decay' && !isTickGrid ? Number(capitalDecayInput) : undefined;
   const capitalDecayInvalid = capitalDecay !== undefined && (
     capitalDecayInput === '' || !Number.isFinite(capitalDecay) || capitalDecay < 0 || capitalDecay > 1
@@ -265,11 +283,13 @@ function App() {
   const runMonth = async () => {
     const first = dataset?.candles.at(0);
     const last = dataset?.candles.at(-1);
-    if (!dataset || !first || !last || !selectedFile || capitalDecayInvalid || channelDatasetError || tickDatasetError || (usesTickRange && gridRangeInvalid)) return;
+    if ((!isMultiEMA7 && (!dataset || !first || !last || !selectedFile)) || capitalDecayInvalid || channelDatasetError || tickDatasetError || (usesTickRange && gridRangeInvalid)) return;
     const rangeDays = RANGE_OPTIONS.find((option) => option.value === backtestRange)?.days;
+    const baseStart = isMultiEMA7 ? MULTI_ASSET_COMMON_START : first!.openTime;
+    const baseEnd = isMultiEMA7 ? MULTI_ASSET_COMMON_END : last!.closeTime;
     const reportStart = usesTickRange ? Date.parse(gridStartDate + 'T00:00:00Z') : rangeDays
-      ? Math.max(first.openTime, last.closeTime - rangeDays * 24 * 60 * 60 * 1000 + 1)
-      : first.openTime;
+      ? Math.max(baseStart, baseEnd - rangeDays * 24 * 60 * 60 * 1000 + 1)
+      : baseStart;
     setMonthlyRunning(true);
     setMonthlyResult(null);
     setError('');
@@ -277,10 +297,10 @@ function App() {
       const output = await runMonthlyBacktest({
         datasetFile: selectedFile,
         reportStart,
-        reportEnd: usesTickRange ? Date.parse(gridEndDate + 'T00:00:00Z') + 86_400_000 - 1 : last.closeTime,
+        reportEnd: usesTickRange ? Date.parse(gridEndDate + 'T00:00:00Z') + 86_400_000 - 1 : baseEnd,
         stPeriod,
         stMultiplier,
-        atrPeriod: isMAChannel ? 7 : 14,
+        atrPeriod: isMAChannel ? 7 : isSTDynamicStop ? stPeriod : 14,
         baseAtrMultiplier: baseATR,
         timeWeight,
         timeoutMs: timeoutSeconds * 1000,
@@ -403,7 +423,7 @@ function App() {
                 <div><span>趋势方向</span><b>{setup.supertrendDirection === 1 ? 'LONG' : 'SHORT'}</b></div>
                 <div><span>收盘时间</span><b>{selectedCandle ? new Date(selectedCandle.closeTime).toLocaleTimeString('zh-CN', { hour12: false }) : '—'}</b></div>
               </div>
-            </> : <p className="muted-copy">{trendMode === 'supertrend_resonance' ? '当前 K 线前一根尚未形成四线同向共振。' : usesEMAChannel ? `策略使用 UTC ${emaSignalInterval}收盘确认信号。` : (isMAChannel || isMASupertrend) ? `MA${channelPeriod ?? 7} 策略使用所选数据的周期。` : '指标预热不足，请选择更靠后的 K 线。'}</p>}
+            </> : <p className="muted-copy">{trendMode === 'supertrend_resonance' ? '当前 K 线前一根尚未形成四线同向共振。' : (usesEMAChannel || isMA7Fib) ? `策略使用 UTC ${isMA7Fib ? '日线' : emaSignalInterval}收盘确认信号。` : (isMAChannel || isMASupertrend) ? `MA${channelPeriod ?? 7} 策略使用所选数据的周期。` : '指标预热不足，请选择更靠后的 K 线。'}</p>}
           </section>
 
           <section className="panel parameter-panel">
@@ -459,7 +479,7 @@ function App() {
 
         <section className="monthly-panel panel">
           <div className="monthly-head">
-            <div className="section-title"><span>{usesTickRange ? 'TICK' : activeRange.badge}</span><div><b>{dataset?.symbol ? `${dataset.symbol} 永续 · ` : ''}{trendLabel(trendMode)} 趋势回测</b><small>{monthlyResult ? `${dateTime(monthlyResult.reportStart)} → ${dateTime(monthlyResult.reportEnd)}` : isEMA7Replay ? ema7ReplayDescription : isTickGrid ? '三线日线定方向 · 逐笔回放网格' : isMASupertrend ? 'ST(10,3) 定方向 · MA7 Low 挂多 / High 挂空 · 动态止盈止损' : usesEMAChannel ? `${emaSignalInterval}收盘确认 · ${usesSmoothedSlope ? '平滑线斜率同向确认 · EMA(5, OHLC4) 经 SMA(14) 平滑止损' : usesSmoothedStop ? 'EMA(5, OHLC4) 经 SMA(14) 平滑止损' : '对侧 EMA 移动止损'} · 日线 ATR(7) 定仓下限` : isMAChannel ? `收盘越线 · 下一根开盘建仓 · 同侧 MA${channelPeriod} 移动止损 · 定仓距离最小 ATR(7)` : isReversal ? reversalSummary : trendMode === 'supertrend_resonance' ? '首仓 50% · 浮亏触线或浮盈四线延续时补齐 50% · ST 3.272 反转止损' : '收盘确认突破 · 下一根开盘建仓 · 反向突破收盘退出'}</small></div></div>
+            <div className="section-title"><span>{usesTickRange ? 'TICK' : activeRange.badge}</span><div><b>{isMultiEMA7 ? 'BTC + ETH + SOL 永续 · ' : dataset?.symbol ? `${dataset.symbol} 永续 · ` : ''}{trendLabel(trendMode)} 趋势回测</b><small>{monthlyResult ? `${dateTime(monthlyResult.reportStart)} → ${dateTime(monthlyResult.reportEnd)}` : isMultiEMA7 ? 'BTC + ETH + SOL (1429 天) · UTC 日线信号 + 15m 日内对齐精放 · BTC 止损同向联动 · 三币均分总风险' : isSTDynamicStop ? `Supertrend(${stPeriod}, ${stMultiplier}) 动态移动止损 · 无固定止盈 · 止损后下一根开盘价继续开仓` : isEMA7Replay ? ema7ReplayDescription : isTickGrid ? '三线日线定方向 · 逐笔回放网格' : isMASupertrend ? 'ST(10,3) 定方向 · MA7 Low 挂多 / High 挂空 · 动态止盈止损' : isMA7Fib ? '日线收盘确认 · 对侧 MA7 锁定初始止损 · 1.618 / 2.618 / 3.618… 阶梯上移止盈 · 日线 ATR(7) 定仓下限' : usesEMAChannel ? `${emaSignalInterval}收盘确认 · ${usesSmoothedSlope ? '平滑线斜率同向确认 · EMA(5, OHLC4) 经 SMA(14) 平滑止损' : usesSmoothedStop ? 'EMA(5, OHLC4) 经 SMA(14) 平滑止损' : '对侧 EMA 移动止损'} · 日线 ATR(7) 定仓下限` : isMAChannel ? `收盘越线 · 下一根开盘建仓 · 同侧 MA${channelPeriod} 移动止损 · 定仓距离最小 ATR(7)` : isReversal ? reversalSummary : trendMode === 'supertrend_resonance' ? '首仓 50% · 浮亏触线或浮盈四线延续时补齐 50% · ST 3.272 反转止损' : '收盘确认突破 · 下一根开盘建仓 · 反向突破收盘退出'}</small></div></div>
             <div className="monthly-controls">
               {usesTickRange ? <>
                 <label>开始日期 / UTC<input type="date" value={gridStartDate} min={firstCandle && utcDate(firstCandle.openTime)} max={gridEndDate} onChange={(event) => { setGridStart(event.target.value); setMonthlyResult(null); }} /></label>
@@ -469,7 +489,7 @@ function App() {
                 <select value={trendMode} onChange={(event) => {
                   const mode = event.target.value as TrendMode;
                   setTrendMode(mode);
-                  if (mode === 'ma14_tick_grid') {
+                  if (mode === 'ma14_tick_grid' || mode === 'supertrend_dynamic_stop') {
                     setEntryMode('trend_following');
                     setExitMode('trend_reversal');
                   } else if (mode === 'ma7_supertrend') {
@@ -489,20 +509,20 @@ function App() {
               {fixedSupertrend && <div className="resonance-spec"><span>固定参数</span><b>7 × 1.272 / 1.618 / 2.618 / 3.272</b></div>}
               {trendMode === 'supertrend_resonance' && <div className="resonance-spec"><span>分批风险</span><b>首仓 50% + 条件加仓 50%</b></div>}
               {fixedSupertrend && <div className="resonance-spec"><span>风险定距</span><b>{isReversal ? '成交价距 ST 3.272，最小 ATR(7)' : '成交价 ↔ ST 3.272'}</b></div>}
-              {trendMode === 'supertrend' && <label>ST 倍数<input type="number" min="0.1" max="20" step="0.1" value={stMultiplier} onChange={(event) => setSTMultiplier(Number(event.target.value))} /></label>}
-              {!isMAChannel && !isMASupertrend && !isTickGrid && <label>止盈<input type="number" min="0.1" max="20" step="0.5" value={targetR} disabled={exitMode !== 'target_stop'} onChange={(event) => setTargetR(Number(event.target.value))} /></label>}
+              {(trendMode === 'supertrend' || isSTDynamicStop) && <label>ST 倍数<input type="number" min="0.1" max="20" step="0.1" value={stMultiplier} onChange={(event) => setSTMultiplier(Number(event.target.value))} /></label>}
+              {!isMAChannel && !isMASupertrend && !isTickGrid && !isSTDynamicStop && <label>止盈<input type="number" min="0.1" max="20" step="0.5" value={targetR} disabled={exitMode !== 'target_stop'} onChange={(event) => setTargetR(Number(event.target.value))} /></label>}
               <label>单边费率 / bps<input type="number" min="0" max="100" step="0.5" value={feeBps} onChange={(event) => setFeeBps(Number(event.target.value))} /></label>
-              {!isMAChannel && !isMASupertrend && !isTickGrid && <label>退出方式<select value={exitMode} disabled={entryMode === 'trend_following'} onChange={(event) => setExitMode(event.target.value as 'target_stop' | 'candle_close' | 'trend_reversal')}><option value="trend_reversal">{isReversal ? '快线反转后下一根开盘' : '趋势反转收盘'}</option><option value="candle_close">本 K 收盘</option><option value="target_stop">止盈 / 止损</option></select></label>}
-              {!isMAChannel && !isMASupertrend && !isTickGrid && <label>入场方式<select value={entryMode} disabled={fixedSupertrend} onChange={(event) => { const mode = event.target.value as EntryMode; setEntryMode(mode); if (mode === 'trend_following') setExitMode('trend_reversal'); }}><option value="trend_following">趋势确认追踪</option><option value="supertrend_limit">趋势线挂单</option><option value="trailing">插针追踪</option></select></label>}
+              {!isMAChannel && !isMASupertrend && !isTickGrid && !isSTDynamicStop && <label>退出方式<select value={exitMode} disabled={entryMode === 'trend_following'} onChange={(event) => setExitMode(event.target.value as 'target_stop' | 'candle_close' | 'trend_reversal')}><option value="trend_reversal">{isReversal ? '快线反转后下一根开盘' : '趋势反转收盘'}</option><option value="candle_close">本 K 收盘</option><option value="target_stop">止盈 / 止损</option></select></label>}
+              {!isMAChannel && !isMASupertrend && !isTickGrid && !isSTDynamicStop && <label>入场方式<select value={entryMode} disabled={fixedSupertrend} onChange={(event) => { const mode = event.target.value as EntryMode; setEntryMode(mode); if (mode === 'trend_following') setExitMode('trend_reversal'); }}><option value="trend_following">趋势确认追踪</option><option value="supertrend_limit">趋势线挂单</option><option value="trailing">插针追踪</option></select></label>}
               {!isTickGrid && entryMode === 'trailing' && <label className="check-field"><span>开仓位置</span><span><input type="checkbox" checked={requireEntryBeyondST} onChange={(event) => setRequireEntryBeyondST(event.target.checked)} /> 必须在线外</span></label>}
               {!isTickGrid && <label>资金模式<select value={activeCapitalMode} onChange={(event) => { setCapitalMode(event.target.value as MonthlyCapitalMode); setMonthlyResult(null); }}>
-                {isMAChannel && <option value="decay">资金衰减定仓</option>}
+                {supportsCapitalDecay && <option value="decay">资金衰减定仓</option>}
                 <option value="peak">历史峰值定仓</option>
                 <option value="r">按 R 统计</option>
               </select></label>}
               {capitalDecay !== undefined && <label title="0 使用全部盈利复利，0.5 使用一半盈利，1 按初始资金定仓。资金低于初始资金时按当前资金定仓。">资金衰减系数<input type="number" min="0" max="1" step="any" aria-invalid={capitalDecayInvalid} value={capitalDecayInput} onChange={(event) => { setCapitalDecayInput(event.target.value); setMonthlyResult(null); }} /></label>}
               {usesMonthlyCapital && <label>初始资金<input type="number" min="100" step="1000" value={monthlyInitialCapital} onChange={(event) => setMonthlyInitialCapital(Number(event.target.value))} /></label>}
-              {!isTickGrid && usesMonthlyCapital && <label>{capitalDecay !== undefined ? '每笔基础风险 / %' : trendMode === 'supertrend_resonance' ? '单笔总风险 / %' : '每笔峰值风险 / %'}<input type="number" min="0.1" max="20" step="0.1" value={monthlyRiskPercent} onChange={(event) => setMonthlyRiskPercent(Number(event.target.value))} /></label>}
+              {!isTickGrid && usesMonthlyCapital && <label>{isMultiEMA7 ? '三币总风险 / % (各1/3)' : capitalDecay !== undefined ? '每笔基础风险 / %' : trendMode === 'supertrend_resonance' ? '单笔总风险 / %' : '每笔峰值风险 / %'}<input type="number" min="0.1" max="20" step="0.1" value={monthlyRiskPercent} onChange={(event) => setMonthlyRiskPercent(Number(event.target.value))} /></label>}
               {usesLossStreakSizing && <label title="按扣费后的单笔盈亏计算。亏损后累乘，盈利或保本后重置为 1 倍。">连亏仓位乘数<input type="number" min="1" step="any" value={lossStreakMultiplier || ''} onChange={(event) => { setLossStreakMultiplier(Number(event.target.value)); setMonthlyResult(null); }} /></label>}
               {usesLossStreakSizing && <label>连亏仓位上限<input type="number" min="1" step="any" placeholder="不设上限" value={lossStreakMaxMultiplier} onChange={(event) => { setLossStreakMaxMultiplier(event.target.value); setMonthlyResult(null); }} /></label>}
               {isTickGrid && <>
@@ -519,7 +539,7 @@ function App() {
                 <label>最短加仓间隔 / 秒<input type="number" min="0" step="1" value={gridCooldown} onChange={(event) => setGridCooldown(Number(event.target.value))} /></label>
                 <label>市价滑点 / bps<input type="number" min="0" step="0.1" value={gridSlippage} onChange={(event) => setGridSlippage(Number(event.target.value))} /></label>
               </>}
-              <button className="primary-button monthly-run" disabled={!dataset || capitalDecayInvalid || Boolean(channelDatasetError || tickDatasetError) || (usesTickRange && gridRangeInvalid) || (!usesTickRange && dataset.interval !== '1h' && entryMode === 'trailing') || (usesLossStreakSizing && (lossStreakMultiplier < 1 || (lossStreakMaxMultiplier !== '' && Number(lossStreakMaxMultiplier) < 1))) || monthlyRunning} onClick={() => void runMonth()}>{monthlyRunning ? '正在读取行情并回测…' : usesTickRange ? '运行逐笔回测' : `运行${activeRange.label}回测`}</button>
+              <button className="primary-button monthly-run" disabled={(!isMultiEMA7 && !dataset) || capitalDecayInvalid || Boolean(channelDatasetError || tickDatasetError) || (usesTickRange && gridRangeInvalid) || (!usesTickRange && !isMultiEMA7 && dataset?.interval !== '1h' && entryMode === 'trailing') || (usesLossStreakSizing && (lossStreakMultiplier < 1 || (lossStreakMaxMultiplier !== '' && Number(lossStreakMaxMultiplier) < 1))) || monthlyRunning} onClick={() => void runMonth()}>{monthlyRunning ? '正在读取行情并回测…' : usesTickRange ? '运行逐笔回测' : `运行${activeRange.label}回测`}</button>
             </div>
           </div>
           {monthlyResult ? <>
@@ -536,16 +556,16 @@ function App() {
               <div><span>年化 Sharpe</span><b>{monthlyResult.metrics.sharpe.toFixed(2)}</b><small>UTC 日 R · √365</small></div>
               {resultUsesCapital
                 ? <div><span>最大资金回撤</span><b>{number(monthlyResult.metrics.maxDrawdown)}</b><small>{(monthlyResult.metrics.maxDrawdownPct * 100).toFixed(2)}% · 峰值 {number(monthlyResult.metrics.peakEquity)}</small></div>
-                : <div><span>最大回撤</span><b>{monthlyResult.metrics.maxDrawdownR.toFixed(2)}R</b><small>R 曲线 · {monthlyResult.exitMode === 'ma_channel_stop' ? '1R = 止损价差与 ATR(7) 中的较大值' : '1R = 入场 ATR'}</small></div>}
-              <div><span>耗时</span><b>{(monthlyResult.elapsedMs / 1000).toFixed(1)}s</b><small>{isEMA7TickReplay(monthlyResult.trendMode) ? `Binance 逐笔回放 · 单边滑点 ${monthlyResult.slippageBps} bps` : monthlyResult.trendMode === 'ma14_tick_grid' ? 'UTC 日线信号 · Binance 逐笔回放' : monthlyResult.trendMode === 'ema64_4h_high_low' ? `4h 收盘信号 · ${monthlyResult.interval} 模拟成交` : monthlyResult.exitMode === 'ma_channel_stop' ? '收盘突破 · 移动止损' : <>{monthlyResult.trendMode === 'ma7_supertrend' ? 'MA7 限价入场' : monthlyResult.entryMode === 'trend_following' ? '趋势确认追踪' : monthlyResult.entryMode === 'supertrend_limit' ? '趋势线挂单' : '插针追踪'} · {monthlyResult.exitMode === 'candle_close' ? '本 K 收盘' : monthlyResult.exitMode === 'trend_reversal' ? '趋势反转' : '止盈止损'}</>}</small></div>
+                : <div><span>最大回撤</span><b>{monthlyResult.metrics.maxDrawdownR.toFixed(2)}R</b><small>R 曲线 · {monthlyResult.exitMode === 'ma_channel_stop' ? '1R = 止损价差与 ATR(7) 中的较大值' : monthlyResult.exitMode === 'supertrend_dynamic_stop' ? `1R = 止损价差与 ATR(${monthlyResult.stPeriod}) 中的较大值` : '1R = 入场 ATR'}</small></div>}
+              <div><span>耗时</span><b>{(monthlyResult.elapsedMs / 1000).toFixed(1)}s</b><small>{isMultiAssetEMA7(monthlyResult.trendMode) ? '三币 15m 日内精放 · BTC 同向联动' : monthlyResult.trendMode === 'supertrend_dynamic_stop' ? `ST(${monthlyResult.stPeriod}, ${monthlyResult.stMultiplier}) 动态移损 · 次根续开` : isEMA7TickReplay(monthlyResult.trendMode) ? `Binance 逐笔回放 · 单边滑点 ${monthlyResult.slippageBps} bps` : monthlyResult.trendMode === 'ma14_tick_grid' ? 'UTC 日线信号 · Binance 逐笔回放' : monthlyResult.trendMode === 'ema64_4h_high_low' ? `4h 收盘信号 · ${monthlyResult.interval} 模拟成交` : monthlyResult.exitMode === 'ma_channel_stop' ? '收盘突破 · 移动止损' : <>{monthlyResult.trendMode === 'ma7_supertrend' ? 'MA7 限价入场' : monthlyResult.entryMode === 'trend_following' ? '趋势确认追踪' : monthlyResult.entryMode === 'supertrend_limit' ? '趋势线挂单' : '插针追踪'} · {monthlyResult.exitMode === 'candle_close' ? '本 K 收盘' : monthlyResult.exitMode === 'trend_reversal' ? '趋势反转' : '止盈止损'}</>}</small></div>
             </div>
             <div className="trade-table">
               <div className="trade-row trade-header"><span>{isEMA7TickReplay(monthlyResult.trendMode) ? '入场时间' : '候选 K 线'} · {monthlyResult.trades.length} 笔</span><span>方向</span><span>首仓 / 加仓</span><span>退出</span><span>原因</span><span>收益</span></div>
-              {monthlyResult.trades.slice().reverse().map((trade) => <div className="trade-row" key={`${trade.gridFills?.[0]?.tickId ?? trade.entryTime}-${trade.direction}`}>
-                <time>{dateTime(isEMA7TickReplay(monthlyResult.trendMode) ? trade.entryTime : trade.candleOpenTime)}</time><span className={trade.direction}>{trade.direction.toUpperCase()}</span><b title={trade.gridStep ? `本组网格间距 ${number(100 * trade.gridStep)}%` : undefined}>{number(trade.entryPrice)}{trade.gridFills ? trade.gridFills.slice(1).map((fill) => ` + ${number(fill.price)}`) : trade.reversalAddOns ? trade.reversalAddOns.map((fill) => ` + ${number(fill.price)} (ST ${fill.multiplier})`).join('') : trade.fillCount > 1 ? ` + ${number(trade.addOnPrice)} (${addOnReasonLabel(trade.addOnReason)})` : ''}</b><b>{number(trade.exitPrice)}</b><span>{exitReasonLabel(trade.exitReason, monthlyResult.trendMode)}</span><strong title={resultUsesCapital ? `${trade.gridFills ? '首仓预计止损金额' : '本笔风险预算'} ${number(trade.riskBudget)}` : undefined} className={trade.pnlR >= 0 ? 'positive' : 'negative'}>{signed(trade.pnlR)}{resultUsesCapital ? ` · ${signedMoney(trade.pnl)}` : ''}</strong>
+              {monthlyResult.trades.slice().reverse().map((trade) => <div className="trade-row" key={`${trade.symbol ?? ''}-${trade.gridFills?.[0]?.tickId ?? trade.entryTime}-${trade.direction}`}>
+                <time>{dateTime(isEMA7TickReplay(monthlyResult.trendMode) ? trade.entryTime : trade.candleOpenTime)}</time><span className={trade.direction}>{trade.symbol ? `${trade.symbol.replace('USDT', '')} · ` : ''}{trade.direction.toUpperCase()}</span><b title={trade.gridStep ? `本组网格间距 ${number(100 * trade.gridStep)}%` : undefined}>{number(trade.entryPrice)}{trade.gridFills ? trade.gridFills.slice(1).map((fill) => ` + ${number(fill.price)}`) : trade.reversalAddOns ? trade.reversalAddOns.map((fill) => ` + ${number(fill.price)} (ST ${fill.multiplier})`).join('') : trade.fillCount > 1 ? ` + ${number(trade.addOnPrice)} (${addOnReasonLabel(trade.addOnReason)})` : ''}</b><b>{number(trade.exitPrice)}</b><span>{exitReasonLabel(trade.exitReason, monthlyResult.trendMode)}</span><strong title={resultUsesCapital ? `${trade.gridFills ? '首仓预计止损金额' : '本笔风险预算'} ${number(trade.riskBudget)}` : undefined} className={trade.pnlR >= 0 ? 'positive' : 'negative'}>{signed(trade.pnlR)}{resultUsesCapital ? ` · ${signedMoney(trade.pnl)}` : ''}</strong>
               </div>)}
             </div>
-          </> : <div className="monthly-empty">{isEMA7Replay ? (tickDatasetError || `${ema7ReplayDescription} 平滑止损在日线收盘确认后单向更新，当日止损后暂停开仓，市价成交单边模拟滑点 1 bps。`) : isTickGrid ? (tickDatasetError || (gridEMAMode === 'break_even' ? '逆向触及确认日线 EMA14 后继续按网格评估加仓，整组止盈改为含双边手续费和模拟滑点的保本价。' : '逆向触及确认日线 EMA14 时暂停加仓，整组按持仓均价止盈。')) : isMASupertrend ? '每根 K 线使用上一根确认的指标价挂单。持仓每根收盘更新 Supertrend 止损和对侧 MA7 止盈，下一根生效。Supertrend 翻向后下一根开盘退出，同根双触发时止损优先。' : usesEMAChannel ? (channelDatasetError || (usesSmoothedSlope ? '日线收盘突破 EMA7 High 且平滑止损线上行时做多，跌破 EMA7 Low 且平滑止损线下行时做空，过滤逆斜率粘连期假突破。多空共用 OHLC4 的 EMA(5) 经 SMA(14) 平滑后的止损线，第 19 根日线收盘后可开仓，下一根开盘成交，止损只向保护方向移动。' : usesSmoothedStop ? '日线收盘突破 EMA7 High 做多，跌破 EMA7 Low 做空。两边共用 OHLC4 的 EMA(5) 经 SMA(14) 平滑后的止损线。下一根开盘成交，止损只向保护方向移动。' : `${emaSignalInterval}收盘突破 High 做多，止损跟随 Low。跌破 Low 做空，止损跟随 High。下一根开盘成交，止损只向保护方向移动。`)) : isMAChannel ? `收盘高于 MA${channelPeriod} High 做多，低于 MA${channelPeriod} Low 做空。下一根开盘成交，盘中先检查原止损，收盘后多单只上调、空单只下调。` : isReversal ? 'ST 1.272 翻转开仓或平仓，ST 1.618、2.618 按顺序确认加仓。信号用收盘确认，成交用下一根开盘。' : trendMode === 'supertrend_resonance' ? '四线同向后下一根开盘使用一半风险建仓。剩余一半有两种互斥触发：浮亏触及上一根 ST(7,2.618)，或上一根收盘浮盈且四条趋势线继续同向上移/下移后在下一根开盘加仓；整笔最多 1% 风险。两层分别按成交价到已确认 ST(7,3.272) 的距离定仓。' : 'Supertrend 2 使用前 N 根 K 线极值。突破在收盘确认，新趋势从下一根开盘开始；反转 K 线仍按旧趋势持仓到收盘。'}</div>}
+          </> : <div className="monthly-empty">{isMultiEMA7 ? '自动加载 BTCUSDT、ETHUSDT、SOLUSDT 2023-01-01 至 2026-11-29（1429 天）对齐的 15m 数据集：聚合 UTC 日线生成 EMA7 High / Low 与平滑止损线，盘中按 15m 粒度推进；各币独立开仓并均分 1/3 总风险预算，当 BTC 在某根 15m 触发止损时，按该 15m 收盘价同步平掉与 BTC 同方向的在场持仓。' : isSTDynamicStop ? `使用自定义 Supertrend(${stPeriod}, ${stMultiplier})，不设固定止盈，止损随每根收盘确认的 Supertrend 线单向移动。当前 K 线盘中触发止损后，按该根 K 线收盘确认的最新趋势方向在下一根 K 线开盘价继续开仓（插针未翻向则同向续开，收盘翻向则顺新趋势反手开仓）。` : isEMA7Replay ? (tickDatasetError || `${ema7ReplayDescription} 平滑止损在日线收盘确认后单向更新，当日止损后暂停开仓，市价成交单边模拟滑点 1 bps。`) : isTickGrid ? (tickDatasetError || (gridEMAMode === 'break_even' ? '逆向触及确认日线 EMA14 后继续按网格评估加仓，整组止盈改为含双边手续费和模拟滑点的保本价。' : '逆向触及确认日线 EMA14 时暂停加仓，整组按持仓均价止盈。')) : isMASupertrend ? '每根 K 线使用上一根确认的指标价挂单。持仓每根收盘更新 Supertrend 止损和对侧 MA7 止盈，下一根生效。Supertrend 翻向后下一根开盘退出，同根双触发时止损优先。' : isMA7Fib ? (channelDatasetError || '日线收盘突破 MA7 High 次日开盘做多（初始止损锁定 MA7 Low），跌破 MA7 Low 次日开盘做空（初始止损锁定 MA7 High）。以初始对侧止损为 0、开仓价为 1 构建斐波那契坐标：触达 1.618 移止损至 1.0 保本，触达 2.618 移至 1.618，触达 3.618 移至 2.618，逐级上移止盈。') : usesEMAChannel ? (channelDatasetError || (usesSmoothedSlope ? '日线收盘突破 EMA7 High 且平滑止损线上行时做多，跌破 EMA7 Low 且平滑止损线下行时做空，过滤逆斜率粘连期假突破。多空共用 OHLC4 的 EMA(5) 经 SMA(14) 平滑后的止损线，第 19 根日线收盘后可开仓，下一根开盘成交，止损只向保护方向移动。' : usesSmoothedStop ? '日线收盘突破 EMA7 High 做多，跌破 EMA7 Low 做空。两边共用 OHLC4 的 EMA(5) 经 SMA(14) 平滑后的止损线。下一根开盘成交，止损只向保护方向移动。' : `${emaSignalInterval}收盘突破 High 做多，止损跟随 Low。跌破 Low 做空，止损跟随 High。下一根开盘成交，止损只向保护方向移动。`)) : isMAChannel ? `收盘高于 MA${channelPeriod} High 做多，低于 MA${channelPeriod} Low 做空。下一根开盘成交，盘中先检查原止损，收盘后多单只上调、空单只下调。` : isReversal ? 'ST 1.272 翻转开仓或平仓，ST 1.618、2.618 按顺序确认加仓。信号用收盘确认，成交用下一根开盘。' : trendMode === 'supertrend_resonance' ? '四线同向后下一根开盘使用一半风险建仓。剩余一半有两种互斥触发：浮亏触及上一根 ST(7,2.618)，或上一根收盘浮盈且四条趋势线继续同向上移/下移后在下一根开盘加仓；整笔最多 1% 风险。两层分别按成交价到已确认 ST(7,3.272) 的距离定仓。' : 'Supertrend 2 使用前 N 根 K 线极值。突破在收盘确认，新趋势从下一根开盘开始；反转 K 线仍按旧趋势持仓到收盘。'}</div>}
         </section>
 
         <section className="monthly-panel panel capital-panel">

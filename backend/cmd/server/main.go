@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"coresatellite/backend/internal/backtest"
+	"coresatellite/backend/internal/domain"
 	"coresatellite/backend/internal/marketdata"
 	"coresatellite/backend/internal/store"
 )
@@ -214,6 +215,45 @@ func (application *server) runMonthlyBacktest(writer http.ResponseWriter, reques
 		writeError(writer, http.StatusBadRequest, fmt.Errorf("invalid request: %w", err))
 		return
 	}
+	if input.TrendMode == backtest.EMA7SmoothedMultiAssetTrendMode {
+		datasets, loadErr := application.candles.LoadMultiAsset15m(
+			backtest.MultiAssetSymbols,
+			backtest.MultiAssetCommonStartMS,
+			backtest.MultiAssetCommonEndMS,
+		)
+		if loadErr != nil {
+			writeError(writer, http.StatusBadRequest, loadErr)
+			return
+		}
+		series := make(map[string][]domain.Candle, len(datasets))
+		totalCandles := 0
+		for sym, ds := range datasets {
+			series[sym] = ds.Candles
+			totalCandles += len(ds.Candles)
+		}
+		started := time.Now()
+		result, runErr := backtest.RunMultiAssetEMA7Smoothed(request.Context(), series, backtest.MonthlyRequest{
+			Symbol: "BTC+ETH+SOL", Interval: "1d", ReportStart: input.ReportStart, ReportEnd: input.ReportEnd,
+			STPeriod: input.STPeriod, STMultiplier: input.STMultiplier, ATRPeriod: 7,
+			BaseATRMultiplier: input.BaseATRMultiplier, TimeWeight: input.TimeWeight, TimeoutMS: input.TimeoutMS,
+			MinRemainingRatio: input.MinRemainingRatio, MaxRemainingRatio: input.MaxRemainingRatio,
+			TargetR: input.TargetR, FeeBps: input.FeeBps, ExitMode: input.ExitMode, EntryMode: input.EntryMode,
+			TrendMode: input.TrendMode, UsePeakEquitySizing: input.UsePeakEquitySizing, CapitalDecay: input.CapitalDecay,
+			InitialCapital: input.InitialCapital, RiskFraction: input.RiskFraction,
+			LossStreakMultiplier: input.LossStreakMultiplier, LossStreakMaxMultiplier: input.LossStreakMaxMultiplier,
+		})
+		if runErr != nil {
+			writeError(writer, http.StatusBadRequest, runErr)
+			return
+		}
+		writeJSON(writer, http.StatusOK, monthlyBacktestResponse{
+			MonthlyResult: result,
+			CandleCount:   totalCandles,
+			TickSource:    "BTCUSDT + ETHUSDT + SOLUSDT aligned 15m execution with UTC daily EMA7 & smoothed stop (1429 days)",
+			ElapsedTime:   time.Since(started).Milliseconds(),
+		})
+		return
+	}
 	dataset, err := application.candles.Load(input.DatasetFile)
 	if err != nil {
 		writeError(writer, http.StatusBadRequest, err)
@@ -260,7 +300,7 @@ func (application *server) runMonthlyBacktest(writer http.ResponseWriter, reques
 	}, application.market.LoadAggTrades)
 	if err != nil {
 		status := http.StatusBadGateway
-		if input.CapitalDecay != nil || backtest.IsEMA7Channel(input.TrendMode) || input.TrendMode == backtest.EMA64HighLowTrendMode {
+		if input.CapitalDecay != nil || backtest.IsEMA7Channel(input.TrendMode) || backtest.IsSupertrendDynamicStop(input.TrendMode) || input.TrendMode == backtest.MA7OppositeFibTrendMode || input.TrendMode == backtest.EMA64HighLowTrendMode {
 			status = http.StatusBadRequest
 		}
 		writeError(writer, status, err)
@@ -274,6 +314,12 @@ func (application *server) runMonthlyBacktest(writer http.ResponseWriter, reques
 			}
 			if result.TrendMode == backtest.TickGridTrendMode {
 				return "Binance UM Futures aggTrades · UTC daily signals"
+			}
+			if backtest.IsSupertrendDynamicStop(result.TrendMode) {
+				return fmt.Sprintf("Supertrend(%d, %g) dynamic stop and next-open reentry using dataset OHLC", result.STPeriod, result.STMultiplier)
+			}
+			if result.TrendMode == backtest.MA7OppositeFibTrendMode {
+				return "daily MA7 breakout with opposite initial stop and Fibonacci ladder trailing stop using dataset OHLC"
 			}
 			if result.TrendMode == backtest.EMA7SmoothedStopTrendMode {
 				return "daily EMA7 breakout with SMA(14) of EMA(5, OHLC4) stop using dataset OHLC"

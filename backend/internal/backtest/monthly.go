@@ -49,6 +49,7 @@ type ReversalAddOn struct {
 }
 
 type MonthlyTrade struct {
+	Symbol         string          `json:"symbol,omitempty"`
 	GridFills      []GridFill      `json:"gridFills,omitempty"`
 	GridStep       float64         `json:"gridStep,omitempty"`
 	ReversalAddOns []ReversalAddOn `json:"reversalAddOns,omitempty"`
@@ -150,8 +151,8 @@ func RunMonthly(ctx context.Context, candles []domain.Candle, request MonthlyReq
 		return MonthlyResult{}, errors.New("invalid report time range")
 	}
 	if decay := request.CapitalDecay; decay != nil {
-		if !IsMAChannel(request.TrendMode) {
-			return MonthlyResult{}, errors.New("资金衰减定仓需要 High/Low 突破策略")
+		if !IsMAChannel(request.TrendMode) && !IsSupertrendDynamicStop(request.TrendMode) {
+			return MonthlyResult{}, errors.New("资金衰减定仓需要 High/Low 突破或 Supertrend 动态止损策略")
 		}
 		if !finite(*decay) || *decay < 0 || *decay > 1 {
 			return MonthlyResult{}, errors.New("资金衰减系数必须介于 0 和 1")
@@ -189,12 +190,13 @@ func RunMonthly(ctx context.Context, candles []domain.Candle, request MonthlyReq
 	}
 	reversal := request.TrendMode == "supertrend_reversal" || request.TrendMode == "supertrend_reversal_first_only"
 	maChannel := IsMAChannel(request.TrendMode)
+	stDynamicStop := IsSupertrendDynamicStop(request.TrendMode)
 	if request.TrendMode == "ma7_supertrend_short" {
 		request.TrendMode = "ma7_supertrend"
 	}
 	maSupertrend := request.TrendMode == "ma7_supertrend"
-	if !maSupertrend && !maChannel && !reversal && request.TrendMode != "supertrend" && request.TrendMode != "rolling_breakout" && request.TrendMode != "supertrend_resonance" {
-		return MonthlyResult{}, errors.New("trendMode must be supertrend, rolling_breakout, supertrend_resonance, supertrend_reversal, supertrend_reversal_first_only, ma7_high_low, ma8_high_low, ema7_high_low_opposite, ema7_high_low_smoothed_stop, ema7_high_low_smoothed_slope, ema7_smoothed_intraday_tick, ema7_smoothed_close_tick, ema64_4h_high_low, or ma7_supertrend")
+	if !maSupertrend && !maChannel && !stDynamicStop && !reversal && request.TrendMode != "supertrend" && request.TrendMode != "rolling_breakout" && request.TrendMode != "supertrend_resonance" {
+		return MonthlyResult{}, errors.New("trendMode must be supertrend, supertrend_dynamic_stop, rolling_breakout, supertrend_resonance, supertrend_reversal, supertrend_reversal_first_only, ma7_high_low, ma7_high_low_opposite_fib, ma8_high_low, ema7_high_low_opposite, ema7_high_low_smoothed_stop, ema7_high_low_smoothed_slope, ema7_smoothed_intraday_tick, ema7_smoothed_close_tick, ema64_4h_high_low, or ma7_supertrend")
 	}
 	if reversal || maChannel || request.TrendMode == "supertrend_resonance" {
 		request.STPeriod = resonancePeriod
@@ -205,6 +207,9 @@ func RunMonthly(ctx context.Context, candles []domain.Candle, request MonthlyReq
 		request.STPeriod, request.STMultiplier = maSupertrendSTPeriod, maSupertrendSTMultiplier
 		request.EntryMode, request.ExitMode = "ma_limit", "ma_st_bracket"
 		request.RequireEntryBeyondST = false
+	}
+	if stDynamicStop {
+		request.EntryMode, request.ExitMode = "trend_following", "trend_reversal"
 	}
 	if request.EntryMode == "trend_following" && request.ExitMode != "trend_reversal" {
 		return MonthlyResult{}, errors.New("trend_following entry requires trend_reversal exit")
@@ -224,8 +229,8 @@ func RunMonthly(ctx context.Context, candles []domain.Candle, request MonthlyReq
 		if !finite(lossStreakMultiplier) || lossStreakMultiplier < 1 {
 			return MonthlyResult{}, errors.New("lossStreakMultiplier must be at least 1")
 		}
-		if lossStreakMultiplier > 1 && (!maChannel || !request.UsePeakEquitySizing) {
-			return MonthlyResult{}, errors.New("lossStreakMultiplier requires a High/Low breakout strategy and equity sizing")
+		if lossStreakMultiplier > 1 && ((!maChannel && !stDynamicStop) || !request.UsePeakEquitySizing) {
+			return MonthlyResult{}, errors.New("lossStreakMultiplier requires a High/Low breakout or Supertrend dynamic-stop strategy and equity sizing")
 		}
 	}
 
@@ -233,14 +238,20 @@ func RunMonthly(ctx context.Context, candles []domain.Candle, request MonthlyReq
 		if !finite(*cap) || *cap < 1 {
 			return MonthlyResult{}, errors.New("lossStreakMaxMultiplier must be at least 1")
 		}
-		if !maChannel || !request.UsePeakEquitySizing {
-			return MonthlyResult{}, errors.New("lossStreakMaxMultiplier requires a High/Low breakout strategy and equity sizing")
+		if (!maChannel && !stDynamicStop) || !request.UsePeakEquitySizing {
+			return MonthlyResult{}, errors.New("lossStreakMaxMultiplier requires a High/Low breakout or Supertrend dynamic-stop strategy and equity sizing")
 		}
 	}
 
 	if maChannel {
 		request.ATRPeriod = maChannelATRPeriod
 		request.ExitMode = "ma_channel_stop"
+		request.RequireEntryBeyondST = false
+	}
+	if stDynamicStop {
+		request.ATRPeriod = request.STPeriod
+		request.EntryMode = "trend_following"
+		request.ExitMode = "supertrend_dynamic_stop"
 		request.RequireEntryBeyondST = false
 	}
 	if reversal {
@@ -259,10 +270,17 @@ func RunMonthly(ctx context.Context, candles []domain.Candle, request MonthlyReq
 	if maSupertrend {
 		return runMASupertrend(ctx, candles, result)
 	}
+	if stDynamicStop {
+		result.LossStreakMultiplier = lossStreakMultiplier
+		result.LossStreakMaxMultiplier = request.LossStreakMaxMultiplier
+		return runSupertrendDynamicStop(ctx, candles, result)
+	}
 	if maChannel {
 		result.LossStreakMultiplier = lossStreakMultiplier
 		result.LossStreakMaxMultiplier = request.LossStreakMaxMultiplier
 		switch result.TrendMode {
+		case MA7OppositeFibTrendMode:
+			return runMA7OppositeFib(ctx, candles, result)
 		case EMA7HighLowTrendMode, EMA7SmoothedStopTrendMode, EMA7SmoothedSlopeTrendMode:
 			return runEMA7Channel(ctx, candles, result)
 		case EMA7SmoothedCloseTickMode, EMA7SmoothedIntradayTickMode:

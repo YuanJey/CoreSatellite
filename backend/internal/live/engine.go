@@ -25,8 +25,9 @@ import (
 const dayMS = int64(24 * time.Hour / time.Millisecond)
 
 const (
-	StrategyMA7          = "ma7_high_low"
-	StrategyEMA7Smoothed = machannel.SmoothedEMA7Mode
+	StrategyMA7               = "ma7_high_low"
+	StrategyEMA7Smoothed      = machannel.SmoothedEMA7Mode
+	StrategyEMA7SmoothedSlope = machannel.SmoothedSlopeEMA7Mode
 )
 
 var symbolPattern = regexp.MustCompile("^[A-Z0-9]{1,16}-USDT-SWAP$")
@@ -96,6 +97,7 @@ type Status struct {
 	HighMA               float64           `json:"highMA,omitempty"`
 	LowMA                float64           `json:"lowMA,omitempty"`
 	SmoothedStop         float64           `json:"smoothedStop,omitempty"`
+	SmoothedSlope        float64           `json:"smoothedSlope,omitempty"`
 	ATR                  float64           `json:"atr,omitempty"`
 	Protection           string            `json:"protection,omitempty"`
 	ProtectionPrice      float64           `json:"protectionPrice,omitempty"`
@@ -190,7 +192,7 @@ func validateSettings(s Settings) error {
 	if !symbolPattern.MatchString(s.Symbol) {
 		return fmt.Errorf("请输入线性 USDT 永续合约，例如 ETH-USDT-SWAP")
 	}
-	if s.Strategy != StrategyMA7 && s.Strategy != StrategyEMA7Smoothed {
+	if s.Strategy != StrategyMA7 && s.Strategy != StrategyEMA7Smoothed && s.Strategy != StrategyEMA7SmoothedSlope {
 		return fmt.Errorf("无效的交易策略")
 	}
 	if !positive(s.RiskPercent) || s.RiskPercent >= 100 || !positive(s.BaseCapital) {
@@ -290,7 +292,7 @@ func (e *Engine) Settings(s Settings) error {
 		e.confirmed = dailyInfo{}
 		e.status.ConfirmedDay = 0
 		e.status.Signal = ""
-		e.status.HighMA, e.status.LowMA, e.status.SmoothedStop, e.status.ATR = 0, 0, 0, 0
+		e.status.HighMA, e.status.LowMA, e.status.SmoothedStop, e.status.SmoothedSlope, e.status.ATR = 0, 0, 0, 0, 0
 		notify(e.wake)
 	}
 	notify(e.updates)
@@ -842,7 +844,9 @@ func (e *Engine) daily(ctx context.Context, now time.Time) (dailyInfo, error) {
 		return dailyInfo{}, fmt.Errorf("等待最新 UTC 日线确认")
 	}
 	info := dailyInfo{day: last.OpenTime}
-	useSmoothedStop := e.status.Settings.Strategy == StrategyEMA7Smoothed
+	strategy := e.status.Settings.Strategy
+	useSmoothedStop := strategy == StrategyEMA7Smoothed || strategy == StrategyEMA7SmoothedSlope
+	requireSlope := strategy == StrategyEMA7SmoothedSlope
 	var sma machannel.Window
 	ema := machannel.NewEMAWindow(machannel.Period)
 	var smoothed machannel.SmoothedStopWindow
@@ -862,15 +866,25 @@ func (e *Engine) daily(ctx context.Context, now time.Time) (dailyInfo, error) {
 		info.atr = machannel.ATRStep(info.atr, c, prev, machannel.Period, i == 0)
 	}
 	info.longStop, info.shortStop = info.high, info.low
+	var stopSlope float64
 	if useSmoothedStop {
 		if !stopReady || !positive(stopLine) {
 			return dailyInfo{}, fmt.Errorf("EMA7 平滑止损需要至少 18 根有效的确认日线")
 		}
+		var hasSlope bool
+		stopSlope, hasSlope = smoothed.Slope()
+		if requireSlope && !hasSlope {
+			return dailyInfo{}, fmt.Errorf("EMA7 平滑斜率同向需要至少 19 根有效的确认日线")
+		}
 		info.longStop, info.shortStop = stopLine, stopLine
 	}
 	signal, _ := machannel.Signal(last.Close, info.high, info.low)
+	// 平滑斜率同向模式仅放行与平滑止损线一阶斜率严格同向的开仓信号
+	if requireSlope && ((signal == "long" && stopSlope <= 0) || (signal == "short" && stopSlope >= 0)) {
+		signal = ""
+	}
 	e.status.Signal, e.status.ConfirmedDay = signal, info.day
-	e.status.HighMA, e.status.LowMA, e.status.SmoothedStop, e.status.ATR = info.high, info.low, stopLine, info.atr
+	e.status.HighMA, e.status.LowMA, e.status.SmoothedStop, e.status.SmoothedSlope, e.status.ATR = info.high, info.low, stopLine, stopSlope, info.atr
 	e.confirmed = info
 	return info, nil
 }
